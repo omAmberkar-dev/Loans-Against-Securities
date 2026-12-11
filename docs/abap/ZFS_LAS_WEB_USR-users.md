@@ -53,6 +53,8 @@ define table zfs_las_web_usr {
   role                  : zfs_las_user_role;
   phone_number          : ad_tlnmbr;
   active                : abap_boolean;
+  failed_count          : zfs_las_fail_cnt;
+  blocked               : abap_boolean;
   created_by            : zfs_las_user_id;
   created_date          : erdat;
   created_time          : erzet;
@@ -64,6 +66,13 @@ define table zfs_las_web_usr {
 ```
 
 `created_by` / `changed_by` are LAS user ids, sent by LAS. Dates and times are set by the BO (determination below).
+
+### Sign-in lockout fields (2026-12-11, transport DS4K907696)
+
+`failed_count` (data element ZFS_LAS_FAIL_CNT, INT1, "Failed sign-ins") counts wrong passwords in a row; `blocked`
+(ABAP_BOOLEAN) is set at the fifth. Both are in the two CDS views and in the `setLogFields` trigger list. LAS
+(`server/integrations/sap/login-lock.mjs`) warns at the third wrong password, blocks at the fifth, resets the count at a
+right password, and only an administrator or superuser unblocks (Users & roles). Existing users start at 0 and not blocked.
 
 ## 2. CDS views (as built)
 
@@ -94,7 +103,7 @@ etag master local_last_changed_at
   // Triggered by business fields only: the dates and times it writes must not re-trigger it
   // ("on save { create; update; }" dumps with an endless determination loop).
   determination setLogFields on save { create; field uname, email_id, salt, hash, department, designation,
-                                       role, phone_number, active, changed_by; }
+                                       role, phone_number, active, failed_count, blocked, changed_by; }
   validation checkRole on save { create; field role; }
   validation checkUserId on save { create; }
 }

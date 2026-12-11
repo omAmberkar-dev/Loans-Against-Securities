@@ -5,7 +5,7 @@
  * role) and Logout (human, 2026-11-17).
  */
 import React, { useEffect, useRef, useState } from "react";
-import { Building2, LogOut, Menu, Moon, RefreshCw, Sun } from "lucide-react";
+import { Building2, LogOut, Menu, Moon, RefreshCw, Sun, UserCircle } from "lucide-react";
 import { SapBridgeChip } from "../sap/SapBridgeChip.jsx";
 import logo from "../assets/fs-logo.png";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
@@ -14,7 +14,7 @@ import { NotificationBell } from "./NotificationBell.jsx";
 
 /* The avatar and its menu: the signed-in user's name and role first, then Logout. Closed by a click
    elsewhere, Escape, or choosing Logout; Escape returns the focus to the avatar. */
-function UserMenu({ name, role, initial, signOut }) {
+function UserMenu({ name, role, initial, signOut, openProfile }) {
   const [open, setOpen] = useState(false);
   const box = useRef(null);
   const trigger = useRef(null);
@@ -64,6 +64,18 @@ function UserMenu({ name, role, initial, signOut }) {
             autoFocus
             onClick={() => {
               setOpen(false);
+              openProfile();
+            }}
+          >
+            <UserCircle size={17} aria-hidden="true" />
+            Profile
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="user-menu-item"
+            onClick={() => {
+              setOpen(false);
               signOut();
             }}
           >
@@ -77,7 +89,7 @@ function UserMenu({ name, role, initial, signOut }) {
 }
 
 export function Navbar() {
-  const { busy, data, reload, setSidebarOpen, setTheme, sidebarOpen, signOut, theme, user } =
+  const { busy, data, go, reload, setSidebarOpen, setTheme, sidebarOpen, signOut, theme, user } =
     useWorkspace();
   /* The full name and designation from the SAP users table; a user without them (the demo roles) shows
      the user id and the role, as before. */
@@ -143,7 +155,7 @@ export function Navbar() {
           {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
         </button>
         <NotificationBell />
-        <UserMenu name={name} role={designation} initial={name[0].toUpperCase()} signOut={signOut} />
+        <UserMenu name={name} role={designation} initial={name[0].toUpperCase()} signOut={signOut} openProfile={() => go("profile")} />
       </div>
     </header>
   );

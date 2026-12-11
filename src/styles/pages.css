@@ -1155,3 +1155,60 @@
 .url-page .panel > .table-scroll {
   margin-bottom: var(--space-4);
 }
+
+/* The overview's list of what each address is for, under the disclaimer. */
+.url-describe-head {
+  margin: var(--space-5) 0 var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.url-describe {
+  margin-bottom: var(--space-3);
+}
+.url-describe dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-4);
+  margin: var(--space-2) 0 0;
+}
+.url-describe dt,
+.url-describe dd {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.url-describe dd {
+  color: var(--text-secondary);
+}
+
+/* My profile: details in a grid, roles in a table, then the password form. */
+.profile-page {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 860px;
+}
+.profile-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: var(--space-3) var(--space-5);
+  margin: var(--space-2) var(--space-6) var(--space-3);
+}
+.profile-detail {
+  display: grid;
+  gap: 2px;
+}
+.profile-page .panel > .profile-note,
+.profile-page .panel > .table-scroll,
+.profile-page .panel > .plain-table {
+  margin-left: var(--space-6);
+  margin-right: var(--space-6);
+  margin-bottom: var(--space-4);
+}
+.profile-password {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 420px;
+  margin: var(--space-2) var(--space-6) var(--space-5);
+}
+.profile-password .ok {
+  color: var(--success, #1b7f4b);
+}

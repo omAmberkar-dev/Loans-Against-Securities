@@ -43,6 +43,10 @@ export const publicUser = (r) => ({
   role: text(r.role),
   phone: text(r.phone_number),
   active: r.active === true,
+  // The lockout (login-lock.mjs): present once SAP's users table has failed_count and blocked.
+  lockFields: Object.prototype.hasOwnProperty.call(r, "blocked"),
+  blocked: r.blocked === true,
+  failedCount: Number(r.failed_count) || 0,
 });
 
 export async function findUser(userId, deps = {}) {
@@ -84,6 +88,12 @@ function fields(input, partial) {
     out.role = input.role;
   }
   if (input.active !== undefined) out.active = input.active !== false;
+  if (input.blocked !== undefined) out.blocked = input.blocked === true;
+  if (input.failedCount !== undefined) {
+    const n = Number(input.failedCount);
+    if (!Number.isInteger(n) || n < 0 || n > 255) throw new DomainError("The failed sign-in count is a whole number from 0 to 255.", 400);
+    out.failed_count = n;
+  }
   if (input.password !== undefined && input.password !== "") Object.assign(out, hashPassword(String(input.password)));
   return out;
 }

@@ -23,6 +23,11 @@ export const signIn = (username, password) =>
     keepSessionToken(r?.token);
     return r;
   });
+/* The signed-in user's own profile and password, and the forgot-password flow (server/controllers/profile.controller.mjs). */
+export const getProfile = () => request("/me/profile", undefined, { fresh: true });
+export const changePassword = (currentPassword, newPassword) => request("/me/password", { currentPassword, newPassword });
+export const forgotPassword = (username) => request("/password/forgot", { username });
+export const resetPassword = (verificationId, code, newPassword) => request("/password/reset", { verificationId, code, newPassword });
 export const signOut = () => request("/logout", {}).finally(() => keepSessionToken(""));
 
 // Workspace

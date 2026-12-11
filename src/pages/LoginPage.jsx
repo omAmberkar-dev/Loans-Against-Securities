@@ -19,6 +19,7 @@ import { SapBridgeChip } from "../sap/SapBridgeChip.jsx";
 import { BRIDGE_PROMPT_EVENT, fetchBridgeStatus, readBridgeEmail } from "../sap/bridge.js";
 import { Button } from "../components/Button.jsx";
 import { Field } from "../components/Field.jsx";
+import { ForgotPassword } from "./ForgotPassword.jsx";
 import { flagFieldSoon } from "../utils/fieldFocus.js";
 import "../styles/loginPage.css";
 
@@ -136,6 +137,7 @@ export function LoginPage({ onLogin, theme = "light", setTheme }) {
   const [username, setUsername] = useState("maker"),
     [password, setPassword] = useState(""),
     [show, setShow] = useState(false),
+    [forgot, setForgot] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     // The field the error is about: username, password or captcha.
@@ -258,6 +260,9 @@ export function LoginPage({ onLogin, theme = "light", setTheme }) {
       </section>
 
       <section className="lp-panel">
+        {forgot ? (
+          <ForgotPassword initialUsername={username} onBack={() => setForgot(false)} />
+        ) : (
         <form onSubmit={submit} className="lp-card" noValidate>
           <span className="lp-lock">
             <Lock size={22} />
@@ -342,6 +347,9 @@ export function LoginPage({ onLogin, theme = "light", setTheme }) {
             {busy ? "Signing in…" : "Sign in"}
             {!busy && <ArrowRight size={18} />}
           </Button>
+          <button type="button" className="lp-link" onClick={() => setForgot(true)}>
+            Forgot password?
+          </button>
 
           {/* <div className="lp-demo">
             <span>Local demonstration</span>
@@ -372,6 +380,7 @@ export function LoginPage({ onLogin, theme = "light", setTheme }) {
             <AlertTriangle size={15} /> SAP live · Connected accounting
           </div>*/}
         </form>
+        )}
         <p className="lp-foot">Fourth Signal · LAS Central</p>
       </section>
     </main>

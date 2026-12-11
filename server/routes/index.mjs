@@ -9,6 +9,7 @@
  * the backend reaches it (integrations/sap/connectors/).
  */
 import { login, logout, me } from "../controllers/auth.controller.mjs";
+import { changeMyPassword, myProfile, passwordForgot, passwordReset } from "../controllers/profile.controller.mjs";
 import { ADMIN_PREFIX, adminApi } from "../controllers/admin.controller.mjs";
 import { health } from "../controllers/health.controller.mjs";
 import { getTpiTransfers } from "../controllers/tpi-transfer.controller.mjs";
@@ -84,6 +85,11 @@ export const routes = [
   { method: "*", path: "/health", handler: health, public: true },
   { method: "POST", path: "/api/login", handler: login, public: true },
   { method: "*", path: "/api/me", handler: me },
+  // The signed-in user's own profile and password, and the forgot-password flow (profile.controller.mjs).
+  { method: "GET", path: "/api/me/profile", handler: myProfile },
+  { method: "POST", path: "/api/me/password", handler: changeMyPassword },
+  { method: "POST", path: "/api/password/forgot", handler: passwordForgot, public: true },
+  { method: "POST", path: "/api/password/reset", handler: passwordReset, public: true },
   { method: "POST", path: "/api/logout", handler: logout },
   // User and role administration (admin.controller.mjs): each request checks the caller's grants.
   { method: "*", prefix: ADMIN_PREFIX, handler: adminApi },

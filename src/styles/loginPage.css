@@ -711,3 +711,25 @@
   line-height: 1;
 }
 .lp-preview-side b svg { flex: none; }
+
+/* Text links under the sign-in and forgot-password buttons. */
+.lp-link {
+  display: block;
+  margin: 12px auto 0;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: var(--primary-blue, #1265c8);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lp-link:hover:not(:disabled),
+.lp-link:focus-visible {
+  text-decoration: underline;
+}
+.lp-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

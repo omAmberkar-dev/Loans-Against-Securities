@@ -115,7 +115,6 @@ function AddressSection({ section, rows, admin, onSaved }) {
         <table className="plain-table url-table">
           <thead>
             <tr>
-              <th>Company</th>
               <th>API name</th>
               <th>Address</th>
               <th>Description</th>
@@ -129,7 +128,6 @@ function AddressSection({ section, rows, admin, onSaved }) {
               const changed = value !== row.url;
               return (
                 <tr key={id}>
-                  <td>{row.group}</td>
                   <td>
                     <code>{row.key}</code>
                   </td>

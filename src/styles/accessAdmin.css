@@ -129,3 +129,59 @@
 .iam-chips span { display: inline-block; margin: 2px 6px 2px 0; padding: 2px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-subtle); font-size: 12px; }
 .iam-reset { display: flex; align-items: flex-end; gap: 12px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
 .iam-reset .field { flex: 0 1 320px; margin: 0; }
+
+/* Users search: one box above the list, filtering by name, user name, email or phone. */
+.iam-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 var(--space-6) var(--space-3);
+}
+.iam-search input[type="search"] {
+  flex: 1 1 280px;
+  max-width: 420px;
+  min-height: 36px;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-primary);
+}
+.iam-search input[type="search"]:focus-visible {
+  outline: 2px solid var(--primary-soft-border);
+  outline-offset: 2px;
+}
+
+/* Password boxes with an eye button to show or hide the typed password. */
+.password-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.password-field input {
+  width: 100%;
+  padding-right: 40px;
+}
+.password-eye {
+  position: absolute;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.password-eye:hover:not(:disabled),
+.password-eye:focus-visible {
+  background: var(--surface-hover);
+  color: var(--primary-blue);
+}
+.password-eye:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

@@ -8,6 +8,7 @@ import { credentialsValid, LOGIN_ROLES } from "../services/auth.mjs";
 import { DomainError } from "../services/index.mjs";
 import { passwordMatches } from "../services/passwords.mjs";
 import { findUser } from "../integrations/sap/las-users.mjs";
+import { clearFailures, isBlocked, registerFailure } from "../integrations/sap/login-lock.mjs";
 import { accessOf } from "../integrations/sap/las-roles.mjs";
 import { holds, legacyGrants } from "../services/authorizations.mjs";
 
@@ -29,13 +30,23 @@ const siteRules = (req) =>
 export const usersFromSap = (env = process.env) => String(env.LAS_USERS || "sap").trim().toLowerCase() !== "demo";
 
 const WRONG = "Wrong user id or password. Check Caps Lock and try again.";
+const BLOCKED = "This LAS user is blocked after too many wrong passwords. Ask an administrator or superuser to unblock it.";
 
 /* The signed-in user from the SAP users table, or a refusal that does not say which part was wrong. */
 async function sapUser(userId, password, deps) {
   const row = await (deps.findUser || findUser)(userId);
+  // A blocked user stays blocked, even with the right password: only an administrator or superuser unblocks.
+  if (isBlocked(row)) throw new DomainError(BLOCKED, 403, { field: "username" });
   // The password is checked even for an unknown user, so the answer takes as long either way.
   const matches = passwordMatches(password, row?.salt || "0".repeat(32), row?.hash || "0".repeat(128));
-  if (!row || !matches) throw new DomainError(WRONG, 401, { field: "password" });
+  if (!row || !matches) {
+    // The third wrong password warns, the fifth blocks (integrations/sap/login-lock.mjs).
+    const failed = row ? await registerFailure(row, deps) : { left: null };
+    if (failed.blocked) throw new DomainError(BLOCKED, 403, { field: "username" });
+    if (failed.warn) throw new DomainError(`${WRONG} Only ${failed.left} ${failed.left === 1 ? "chance is" : "chances are"} left before this user is blocked.`, 401, { field: "password" });
+    throw new DomainError(WRONG, 401, { field: "password" });
+  }
+  await clearFailures(row, deps);
   if (row.active === false) throw new DomainError("This LAS user is disabled. Ask an admin to enable it.", 403, { field: "username" });
   const username = String(row.user_id).trim();
   // Whitelisting (docs/ROLE-BASED-USERS.md): the roles valid today decide, and signing in is itself a grant

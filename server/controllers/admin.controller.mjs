@@ -17,7 +17,8 @@ import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { DomainError, can, roleLabel } from "../services/index.mjs";
 import { ACTIVITIES, AREAS } from "../services/authorizations.mjs";
-import { createUser, listUsers, updateUser } from "../integrations/sap/las-users.mjs";
+import { createUser, findUser, listUsers, publicUser, updateUser } from "../integrations/sap/las-users.mjs";
+import { notifyRoleChange, rolesChanged } from "../integrations/role-notice.mjs";
 import { allAssignments, listRoles, saveRole, setUserRoles } from "../integrations/sap/las-roles.mjs";
 
 export const ADMIN_PREFIX = "/api/admin/";
@@ -28,11 +29,21 @@ function require(user, key, words) {
 }
 
 /* One handler for every /api/admin/ path: the path names the object, the method the action. */
+/* The SAP description of each role, for the e-mail. A failed read leaves the role id as its name. */
+async function roleNamesOf(d) {
+  try {
+    const roles = await d.listRoles();
+    return Object.fromEntries(roles.map((r) => [r.roleId, r.description || ""]));
+  } catch {
+    return {};
+  }
+}
+
 export async function adminApi({ req, res, url, user }, deps = {}) {
   const parts = url.pathname.slice(ADMIN_PREFIX.length).split("/").filter(Boolean).map(decodeURIComponent);
   const [what, id] = parts;
   const m = req.method;
-  const d = { listUsers, createUser, updateUser, listRoles, saveRole, setUserRoles, allAssignments, ...deps };
+  const d = { listUsers, createUser, updateUser, findUser, listRoles, saveRole, setUserRoles, allAssignments, notifyRoleChange, ...deps };
 
   if (what === "catalog" && m === "GET") {
     require(user, "roleDisplay", "only an administrator sees the authorization catalog.");
@@ -57,7 +68,8 @@ export async function adminApi({ req, res, url, user }, deps = {}) {
     const b = (await readJsonBody(req)) || {};
     const created = await d.createUser(b, user.username);
     const roles = Array.isArray(b.roles) ? await d.setUserRoles(created.userId, b.roles, user.username) : [];
-    return sendJson(res, 201, { user: { ...created, roles } });
+    const notified = roles.length ? await d.notifyRoleChange({ email: created.email, name: created.name, userId: created.userId, after: roles, names: await roleNamesOf(d), created: true }) : "no-change";
+    return sendJson(res, 201, { user: { ...created, roles }, notified });
   }
   if (what === "users" && id && (m === "PATCH" || m === "DELETE")) {
     require(user, "userMaintain", "only an administrator changes LAS users.");
@@ -69,8 +81,16 @@ export async function adminApi({ req, res, url, user }, deps = {}) {
     if (self && b.roles !== undefined) throw new DomainError("You cannot change your own roles. Ask another administrator.", 400);
     const { roles, ...fields } = b;
     const changed = Object.keys(fields).length ? await d.updateUser(target, fields, user.username) : { userId: target };
+    const before = Array.isArray(roles) ? ((await d.allAssignments()).get(target) || []) : [];
     const held = Array.isArray(roles) ? await d.setUserRoles(target, roles, user.username) : undefined;
-    return sendJson(res, 200, { user: { ...changed, ...(held && { roles: held }) } });
+    let notified = "no-change";
+    if (held && rolesChanged(before, held)) {
+      // The mail goes to the address SAP holds for the user. A failure is reported, not raised: the roles are saved.
+      const row = await d.findUser(target).catch(() => null);
+      const who = row ? publicUser(row) : {};
+      notified = await d.notifyRoleChange({ email: who.email, name: who.name, userId: target, after: held, names: await roleNamesOf(d) });
+    }
+    return sendJson(res, 200, { user: { ...changed, ...(held && { roles: held }) }, notified });
   }
   throw new DomainError("No such administration request.", 404);
 }

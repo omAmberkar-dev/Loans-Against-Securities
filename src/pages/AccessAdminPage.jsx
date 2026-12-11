@@ -8,6 +8,7 @@
  * A change takes effect at the user's next sign-in. The server refuses what this page hides.
  */
 import React, { useEffect, useMemo, useState } from "react";
+import { PasswordField } from "../components/PasswordField.jsx";
 import { Button } from "../components/Button.jsx";
 import { Modal } from "../components/Modal.jsx";
 import { Panel } from "../components/Panel.jsx";
@@ -140,11 +141,15 @@ function UserDialog({ user, roles, isNew, editable, self, onSaved, onClose }) {
         {input("phone", "Phone")}
         {input("department", "Department")}
         {input("designation", "Designation")}
-        {input(
-          "password",
-          isNew ? "First password" : "New password (leave empty to keep)",
-          { type: "password", autoComplete: "new-password" },
-        )}
+        <label className="field">
+          <span>{isNew ? "First password" : "New password (leave empty to keep)"}</span>
+          <PasswordField
+            value={form.password ?? ""}
+            onChange={set("password")}
+            disabled={!editable}
+            autoComplete="new-password"
+          />
+        </label>
         {!isNew && (
           <label className="field checkbox switch-field">
             <input
@@ -261,7 +266,8 @@ function UserDialog({ user, roles, isNew, editable, self, onSaved, onClose }) {
    "Deactivate" button and a "New user" button over it; a click on a user opens their own page: a summary, then
    Permissions (roles), Authorizations (what the roles add up to) and Security credentials. */
 
-function StatusDot({ on }) {
+function StatusDot({ on, blocked }) {
+  if (blocked) return <span className="iam-status off">Blocked</span>;
   return <span className={"iam-status " + (on ? "on" : "off")}>{on ? "Active" : "Inactive"}</span>;
 }
 
@@ -370,6 +376,11 @@ function UserPage({ user, roles, rolesKnown, editable, self, onBack, onChanged }
       </nav>
       <header className="iam-user-head">
         <h2>{user.userId}</h2>
+        {editable && user.blocked && (
+          <Button small loading={busy === "unblock"} onClick={() => run("unblock", () => updateUser(user.userId, { blocked: false, failedCount: 0 }), `${user.userId} is unblocked and can sign in again.`)}>
+            Unblock
+          </Button>
+        )}
         {editable && !self && user.active && user.userId !== "system" && (
           <Button small secondary danger loading={busy === "deactivate"} onClick={() => run("deactivate", () => deactivateUser(user.userId), `${user.userId} is deactivated.`)}>
             Deactivate
@@ -406,7 +417,7 @@ function UserPage({ user, roles, rolesKnown, editable, self, onBack, onChanged }
             ))}
             <div>
               <dt>Status</dt>
-              <dd><StatusDot on={user.active} /></dd>
+              <dd><StatusDot on={user.active} blocked={user.blocked} /></dd>
             </div>
             <div>
               <dt>Roles held today</dt>
@@ -521,7 +532,7 @@ function UserPage({ user, roles, rolesKnown, editable, self, onBack, onChanged }
           <dl className="iam-summary">
             <div>
               <dt>Sign-in</dt>
-              <dd><StatusDot on={user.active} /></dd>
+              <dd><StatusDot on={user.active} blocked={user.blocked} /></dd>
             </div>
             <div>
               <dt>Password</dt>
@@ -532,7 +543,7 @@ function UserPage({ user, roles, rolesKnown, editable, self, onBack, onChanged }
             <div className="iam-reset">
               <label className="field">
                 <span>New password</span>
-                <input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                <PasswordField autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
               </label>
               <Button loading={busy === "password"} disabled={!password} onClick={resetPassword}>Reset password</Button>
             </div>
@@ -554,6 +565,7 @@ function UsersTab({ can, me }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
+  const [query, setQuery] = useState("");
   const reload = () =>
     Promise.all([loadUsers(), can("roleDisplay") ? loadRoles() : Promise.resolve([])])
       .then(([u, r]) => (setUsers(u), setRoles(r)))
@@ -596,10 +608,17 @@ function UsersTab({ can, me }) {
     }
   }
   const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
-  const rows = (users || []).map((u) => {
-    const held = u.roles.filter(validNow).map((a) => a.roleId);
-    return { ...u, held: held.join(", ") || "—", roleCount: held.length, status: u.active ? "Active" : "Inactive" };
-  });
+  const needle = query.trim().toLowerCase();
+  const rows = (users || [])
+    .filter(
+      (u) =>
+        !needle ||
+        [u.userId, u.name, u.email, u.phone].some((v) => String(v || "").toLowerCase().includes(needle)),
+    )
+    .map((u) => {
+      const held = u.roles.filter(validNow).map((a) => a.roleId);
+      return { ...u, held: held.join(", ") || "—", roleCount: held.length, status: u.active ? "Active" : "Inactive" };
+    });
   return (
     <Panel
       title={`Users${users ? ` (${users.length})` : ""}`}
@@ -616,6 +635,16 @@ function UsersTab({ can, me }) {
     >
       <p className="iam-lede">A LAS user is a person who can sign in. Roles decide what they can do.</p>
       <Note error={error} ok={ok} />
+      <div className="iam-search">
+        <input
+          type="search"
+          aria-label="Search users by name, user name, email or phone"
+          placeholder="Search by name, user name, email or phone"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {needle && <span className="muted">{rows.length} of {(users || []).length} users</span>}
+      </div>
       {users === null ? (
         <p className="muted">Loading users from SAP…</p>
       ) : (
@@ -646,9 +675,11 @@ function UsersTab({ can, me }) {
             { key: "userId", label: "User name", link: true },
             { key: "name", label: "Name" },
             { key: "department", label: "Department" },
+            { key: "email", label: "Email" },
+            { key: "phone", label: "Phone" },
             { key: "held", label: "Roles held today" },
             { key: "roleCount", label: "Roles" },
-            { key: "status", label: "Status", render: (r) => <StatusDot on={r.active} /> },
+            { key: "status", label: "Status", render: (r) => <StatusDot on={r.active} blocked={r.blocked} /> },
           ]}
         />
       )}

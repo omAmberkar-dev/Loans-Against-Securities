@@ -23,6 +23,7 @@ import {
   Settings,
   Users,
   UserCog,
+  UserCircle,
   WalletCards, Undo2, FileCheck2, Gavel } from "lucide-react";
 export const NAV = [
   ["overview", "Overview", LayoutDashboard],
@@ -59,6 +60,8 @@ export const NAV = [
   ["settings", "Settings & integrations", Settings],
   // User and role administration (docs/ROLE-BASED-USERS.md): shown with the userAdmin or roleAdmin display grant.
   ["access", "Users & roles", UserCog, "userDisplay|roleDisplay"],
+  // Reached from the avatar menu, not the sidebar: no section lists it.
+  ["profile", "My profile", UserCircle],
 ];
 /* The sidebar's sections: each is a dropdown header, and its pages sit under it, aligned with it.
    A page missing from NAV is not shown; a section with no visible page is not shown either. */
@@ -72,6 +75,7 @@ export const SECTIONS = [
   { label: "Admin & reporting", pages: ["masterdata", "limits", "accounting", "reports", "settings", "access"] },
 ];
 export const DESC = {
+  profile: "Your details, your roles and your password.",
   overview:
     "A clear view of your lending portfolio, collateral and daily operations.",
   lifecycle: "Follow every phase of the loan journey, from customer onboarding to facility closure.",
