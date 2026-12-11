@@ -274,6 +274,10 @@
 .settings-bento > .bento-tall {
   grid-row: span 2;
 }
+/* A tile that takes the whole row (the Integrations and SAP configuration pages). */
+.settings-bento > .bento-full {
+  grid-column: 1 / -1;
+}
 .settings-bento .panel-head {
   padding: var(--space-2) var(--space-3);
 }

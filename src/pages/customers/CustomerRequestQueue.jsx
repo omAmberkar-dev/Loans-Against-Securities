@@ -277,15 +277,18 @@ export function CustomerRequestQueue({ requests, onNew, store }) {
   const [portalApps, setPortalApps] = useState(null);
   const [portalError, setPortalError] = useState("");
   const portalRoleFor = (a) => ((a?.queue === "maker" && maker) || (a?.queue === "checker" && checker) ? a.queue : null);
+  // Portal applications are for holders of the portal maker or checker grant (onboarding:submit / onboarding:approve):
+  // without either, none are asked for or shown (the server refuses them too).
+  const canPortal = can(user, "portalMakerAct") || can(user, "portalCheckerAct");
   const loadPortal = useCallback(
     () =>
-      getPortalApplications("all")
+      (canPortal ? getPortalApplications("all") : Promise.resolve([]))
         .then((list) => {
           setPortalApps(list);
           setPortalError("");
         })
         .catch((e) => setPortalError(e.message)),
-    [],
+    [canPortal],
   );
   useEffect(() => {
     loadPortal();

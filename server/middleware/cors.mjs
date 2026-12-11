@@ -29,10 +29,11 @@ export function applyCors(req, res) {
   if (!isAllowedOrigin(origin)) return false;
   res.setHeader("Access-Control-Allow-Origin", origin);
   res.setHeader("Access-Control-Allow-Credentials", "true");
+  res.setHeader("Access-Control-Expose-Headers", "X-Access-Changed"); // the screens read it (src/api/client.js)
   res.setHeader("Vary", "Origin");
   if (req.method !== "OPTIONS") return false;
   res.writeHead(204, {
-    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS", // Users & roles (src/api/admin.js) saves with PUT, PATCH and DELETE
     "Access-Control-Allow-Headers": req.headers["access-control-request-headers"] || "Content-Type, Authorization, X-Bridge-User",
     "Access-Control-Max-Age": "600",
   });

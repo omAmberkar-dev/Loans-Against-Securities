@@ -174,6 +174,9 @@ export async function runCommand({ req, res, user: u }) {
   /* Customer requests are SAP's rows (ZFS_SD_LASWEB): their commands go there, never to a
      local store (customer-request-sap.controller.mjs). */
   if (String(b.action).startsWith("customerRequest")) return sapCustomerRequestCommand({ req, res, user: u, body: b });
+  /* The grant is checked before anything else: prepareCommand below writes SAP (a sanction, a drawdown, a receipt)
+     before command() runs its own check, so a user without the grant must be stopped here, not after the write. */
+  if (!can(u, b.action)) throw new DomainError("Your role cannot perform this action.", 403);
   const payload = b.payload || {};
   const s = await loadWorkspace();
   const refused = refusal(s, b, u);

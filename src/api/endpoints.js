@@ -17,7 +17,13 @@ export const getUrlConfig = () => request("/sap/url-config");
 export const reloadUrlConfig = () => request("/sap/url-config/reload", {});
 /* An admin changes one address in SAP: { table: "urlm" | "eapi", group, key, url }. */
 export const saveUrlAddress = (body) => request("/sap/url-config/save", body);
-export const getCurrentUser = () => request("/me");
+
+/* A reload re-reads the user's roles; when they changed the server sends a fresh token (same expiry) to keep. */
+export const getCurrentUser = () =>
+  request("/me").then((r) => {
+    if (r?.token) keepSessionToken(r.token);
+    return r;
+  });
 export const signIn = (username, password) =>
   request("/login", { username, password }).then((r) => {
     keepSessionToken(r?.token);

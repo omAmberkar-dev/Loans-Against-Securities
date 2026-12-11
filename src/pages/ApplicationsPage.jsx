@@ -38,7 +38,7 @@ import { SANC_STAGE_NEXT, awaitingAgreement, sancStageLabel } from "../utils/san
  * Approved, Rejected and All are SAP's sanction records, with their limit and utilisation.
  */
 export function ApplicationsPage() {
-  const { checker, data, maker, mc: lasCols, newProposal, proposalRows, setModal, tab, setTab } = useWorkspace();
+  const { can, checker, data, maker, mc: lasCols, newProposal, proposalRows, setModal, tab, setTab } = useWorkspace();
   const sanctions = useSanctions(data);
   const status = STATUS_TABS.some(([k]) => k === tab) || tab === EXTRA || tab === AGREEMENT ? tab : DEFAULT_STATUS_TAB;
   /* An application a customer made on the portal carries a Portal badge (modals/details/portalOrigin.jsx). */
@@ -123,7 +123,7 @@ export function ApplicationsPage() {
     ({ [EXTRA]: added.length, [AGREEMENT]: inAgreement.length, pending: applied.length, reversed: returned.length, approved: ofStatus(APPROVED).length, rejected: ofStatus(REJECTED).length, all: allRecords.length })[key];
   /* New application in the table's toolbar row on every tab (human, 2026-11-11), as Add New
      Customer is on every Customer onboarding tab. A maker's (an admin's too) only. */
-  const newApplication = maker && (
+  const newApplication = can("proposalCreate") && (
     <Button onClick={newProposal}>
       <Plus size={16} />
       New application

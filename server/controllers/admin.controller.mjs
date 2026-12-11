@@ -17,8 +17,8 @@ import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { DomainError, can, roleLabel } from "../services/index.mjs";
 import { ACTIVITIES, AREAS } from "../services/authorizations.mjs";
-import { createUser, findUser, listUsers, publicUser, updateUser } from "../integrations/sap/las-users.mjs";
-import { notifyRoleChange, rolesChanged } from "../integrations/role-notice.mjs";
+import { createUser, findUser, listUsers, updateUser } from "../integrations/sap/las-users.mjs";
+import { notifyRoleChange } from "../integrations/role-notice.mjs";
 import { allAssignments, listRoles, saveRole, setUserRoles } from "../integrations/sap/las-roles.mjs";
 
 export const ADMIN_PREFIX = "/api/admin/";
@@ -68,7 +68,8 @@ export async function adminApi({ req, res, url, user }, deps = {}) {
     const b = (await readJsonBody(req)) || {};
     const created = await d.createUser(b, user.username);
     const roles = Array.isArray(b.roles) ? await d.setUserRoles(created.userId, b.roles, user.username) : [];
-    const notified = roles.length ? await d.notifyRoleChange({ email: created.email, name: created.name, userId: created.userId, after: roles, names: await roleNamesOf(d), created: true }) : "no-change";
+    // Every new account is told by mail (human, 2026-12-11), with or without roles yet.
+    const notified = await d.notifyRoleChange({ email: created.email, name: created.name, userId: created.userId, after: roles, names: await roleNamesOf(d), created: true });
     return sendJson(res, 201, { user: { ...created, roles }, notified });
   }
   if (what === "users" && id && (m === "PATCH" || m === "DELETE")) {
@@ -81,16 +82,9 @@ export async function adminApi({ req, res, url, user }, deps = {}) {
     if (self && b.roles !== undefined) throw new DomainError("You cannot change your own roles. Ask another administrator.", 400);
     const { roles, ...fields } = b;
     const changed = Object.keys(fields).length ? await d.updateUser(target, fields, user.username) : { userId: target };
-    const before = Array.isArray(roles) ? ((await d.allAssignments()).get(target) || []) : [];
     const held = Array.isArray(roles) ? await d.setUserRoles(target, roles, user.username) : undefined;
-    let notified = "no-change";
-    if (held && rolesChanged(before, held)) {
-      // The mail goes to the address SAP holds for the user. A failure is reported, not raised: the roles are saved.
-      const row = await d.findUser(target).catch(() => null);
-      const who = row ? publicUser(row) : {};
-      notified = await d.notifyRoleChange({ email: who.email, name: who.name, userId: target, after: held, names: await roleNamesOf(d) });
-    }
-    return sendJson(res, 200, { user: { ...changed, ...(held && { roles: held }) }, notified });
+    // A role update sends no mail (human, 2026-12-11): only a new account is told by mail.
+    return sendJson(res, 200, { user: { ...changed, ...(held && { roles: held }) } });
   }
   throw new DomainError("No such administration request.", 404);
 }

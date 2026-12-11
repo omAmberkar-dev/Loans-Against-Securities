@@ -16,6 +16,7 @@
 import { DomainError, can, roleLabel } from "../services/index.mjs";
 import { READINESS } from "../services/customer-readiness-rules.mjs";
 import { completeDetails } from "./customer-readiness.mjs";
+import { assertNoOverlap, overlapMap } from "./sap/change-request-overlap.mjs";
 import { sapService } from "./sap/customer.mjs";
 import { decideDetailsRequest, readDetailsRequest, readDetailsRequests, readSendBackRemarks, SAP_STATUS } from "./sap/details-requests.mjs";
 import { createReturn, openRound, resubmitReturn, withdrawReturn } from "./sap/returns.mjs";
@@ -74,7 +75,11 @@ export async function listDetailsRequests(user, status = "all") {
   // The notes waiting for a maker are context for the list: a failure reading them does not hide the requests.
   const sendBacks = await deps.returns.remarks().catch(() => ({}));
   const requests = await readDetailsRequests(deps.service(), { names: await deps.names(), sendBacks }, deps.sap);
-  return requests.filter((r) => want === "all" || r.status === want).map(makerRequestOf);
+  // An open request sharing a detail with another open one of the customer is flagged on both rows (the maker rejects one first). Best effort too.
+  const twins = await overlapMap(deps.service(), deps.sap).catch(() => ({}));
+  return requests
+    .filter((r) => want === "all" || r.status === want)
+    .map((r) => ({ ...makerRequestOf(r), ...(twins[r.id] ? { duplicateOf: twins[r.id].map(({ id, kind, label }) => ({ id, kind, label })) } : {}) }));
 }
 
 const sameUser = (a, b) => !!a && text(a).toLowerCase() === text(b).toLowerCase();
@@ -120,6 +125,8 @@ export async function detailsRequestAction(user, b) {
     if (!isMaker) throw new DomainError(`You are signed in as ${roleLabel(user)}: only a maker forwards a customer's details update to the checker.`, 403);
     const r = await snapshot();
     if (r.status !== STATUS.requested) throw notWaiting(r, STATUS.requested);
+    // Never two open requests for one detail of a customer (change-request-overlap.mjs).
+    await assertNoOverlap(service, id, deps.sap);
     // Forwarding answers the checker's note: its open round is closed (resubmitted) first, so the next send back is a new round.
     const waiting = await internalRound();
     if (waiting) await deps.returns.resubmit(id, waiting.round_no);
@@ -170,6 +177,7 @@ export async function detailsRequestAction(user, b) {
   const r = await snapshot();
   if (r.status !== STATUS.forwarded) throw notWaiting(r, STATUS.forwarded);
   if (sameUser(r.forwardedBy, user.username)) throw new DomainError("Maker and checker must be different users: you forwarded this update.", 403);
+  await assertNoOverlap(service, id, deps.sap);
   // The customer's record first, under the checker's own session: a failure leaves the request Forwarded (the error is the caller's).
   // Approving again after a failure of the step below is safe: completeDetails fills only the fields the record still holds empty.
   await deps.completeDetails(r.partner, r.kind, r.values, user.username);

@@ -13,6 +13,7 @@ import { sendJson } from "./http/response.mjs";
 import { requireUser } from "./middleware/auth.mjs";
 import { requireIntegrationKey, requirePortalKey } from "./middleware/portal-key.mjs";
 import { applyCors } from "./middleware/cors.mjs";
+import { ACCESS_CHANGED_HEADER, withCurrentAccess } from "./middleware/access.mjs";
 import { assertSameOrigin } from "./middleware/same-origin.mjs";
 import { findRoute } from "./routes/index.mjs";
 import { DomainError } from "./services/index.mjs";
@@ -56,8 +57,11 @@ async function handle(req, res) {
     }
     // Anything but the API is not here: the screens are the static frontend's.
     if (!route.startsWith("/api/")) throw new DomainError("Not found: this is the LAS API; open the LAS frontend instead.", 404);
-    const user = requireUser(req);
+    const tokenUser = requireUser(req);
     if (!match) throw new DomainError("API route not found.", 404);
+    // The user's roles as SAP holds them now (middleware/access.mjs). /api/me and sign-out do their own.
+    const user = route === "/api/me" || route === "/api/logout" ? tokenUser : await withCurrentAccess(tokenUser);
+    if (user.accessChanged) res.setHeader(ACCESS_CHANGED_HEADER, "1");
     const done = await match.handler({ req, res, url, user });
     // A save may have changed SAP's master data: the cached pick lists are read again (lookup-cache.mjs).
     // (Not signing in or out: those change no SAP data.)
