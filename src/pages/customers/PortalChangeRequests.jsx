@@ -87,6 +87,7 @@ export function PortalChangeRequests() {
       contact: c.customer_email || "",
       requested_at: c.requested_at || "",
       status: c.status || "",
+      twins: c.duplicate_of || [],
     }));
     const detailRows = (details || []).map((d) => ({
       id: `D-${d.id}`,
@@ -99,6 +100,7 @@ export function PortalChangeRequests() {
       contact: String(d.partner ?? ""),
       requested_at: d.requestedAt || "",
       status: d.status || "",
+      twins: d.duplicateOf || [],
     }));
     return changes === null || details === null ? null : [...changeRows, ...detailRows];
   }, [changes, details, maker, checker, data]);
@@ -126,6 +128,16 @@ export function PortalChangeRequests() {
         <DetailsBadge tone={STATUS_TONE[r.status]}>{r.status}</DetailsBadge>
       );
     if (key === "contact") return r.kind === "details" ? dash(r.contact) : undefined;
+    // An open request sharing a detail with another open one of the customer: flagged on both rows, so the maker rejects one first.
+    if (key === "what" && r.twins.length)
+      return (
+        <>
+          {r.what}{" "}
+          <DetailsBadge tone="red" title="Another open request of this customer covers the same detail. Reject one before approving the other.">
+            Duplicate of {r.twins.map((t) => `#${t.id}`).join(", ")}
+          </DetailsBadge>
+        </>
+      );
     return undefined;
   };
   const openRow = rows?.find((r) => r.id === open) || null;

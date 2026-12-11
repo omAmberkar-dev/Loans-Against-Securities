@@ -30,13 +30,20 @@ export function keepSessionToken(token) {
   }
 }
 
+export const ACCESS_CHANGED_EVENT = "las-access-changed";
+const ACCESS_CHANGED_EVENT_HEADER = "X-Access-Changed";
+
 export async function apiFetch(path, init = {}) {
   await apiReady;
   const token = stored();
   // SAP Bridge: this browser's bridge email, when one is set (sap/bridge.js); an explicit header is never overridden.
   const headers = { ...bridgeHeaders(), ...(init.headers || {}), ...(token && { Authorization: `Bearer ${token}` }) };
   try {
-    return await fetch(apiUrl(path), { credentials: apiCredentials(), ...init, headers });
+    const r = await fetch(apiUrl(path), { credentials: apiCredentials(), ...init, headers });
+    // An admin changed this user's roles: the server ran this call with the new access and says so, so the open screen
+    // asks who the user is now and hides what is no longer theirs (App.jsx listens).
+    if (r.headers?.get?.(ACCESS_CHANGED_EVENT_HEADER) && typeof window !== "undefined") window.dispatchEvent(new Event(ACCESS_CHANGED_EVENT));
+    return r;
   } catch (e) {
     if (!(e instanceof TypeError)) throw e;
     throw new Error("The LAS backend could not be reached (no network, or it does not allow this page's address). Try again shortly.");

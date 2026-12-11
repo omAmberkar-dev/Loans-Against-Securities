@@ -1,7 +1,7 @@
 /*
- * Settings & integrations: the lending policy, the external services and the SAP product
- * mapping, as one collage of tiles (human, 2026-10-29: "too much blank spaces … something
- * different like the collage type"). Each tile is as large as what it holds and the grid
+ * Settings › Lending policy, as one collage of tiles (human, 2026-10-29: "too much blank spaces …
+ * something different like the collage type"). The external services and the SAP product mapping
+ * moved to IntegrationsPage and SapConfigPage (human, 2026-12-10). Each tile is as large as what it holds and the grid
  * packs them with no holes (pages.css, .settings-bento), four across on a wide screen:
  *
  *   Lending policy          2 wide    the four LTVs as figures; the admin's Edit policy
@@ -9,47 +9,14 @@
  *   Limits                  1 × 2     concentration caps, Group 1 threshold, penal spread
  *   Operations              2 wide    interest basis, principal allocation, price
  *                                     freshness, lender demat
- *   Integration readiness   2 wide    one chip per service with its status
- *   SAP product mapping     2 wide    the product table
  */
 import React from "react";
-import { Badge } from "../components/Badge.jsx";
 import { Button } from "../components/Button.jsx";
 import { Panel } from "../components/Panel.jsx";
-import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { nf } from "../forms/fields.js";
 import { money } from "../utils/format.js";
 import { alphaOut } from "../utils/sapNumber.js";
-import { SapConnectionPanel } from "../sap/SapConnectionPanel.jsx";
-
-/* The external services: what each covers and how far it is connected. */
-const SERVICES = [
-  ["SAP S/4HANA", "Business partners, loan contracts & accounting", "Live"],
-  ["NSDL / CDSL", "Pledge confirmation, invocation & release", "Not connected"],
-  ["FS DataBridge", "NSE prices and AMFI NAV valuations", "Manual sample prices"],
-  [
-    "Posidex / CCC",
-    "Customer deduplication & common customer code",
-    "Local dedupe only",
-  ],
-  ["KYC verification", "PAN, GST, TAN and LEI validation", "Document review"],
-  [
-    "DocuSign & DMS",
-    "Signed agreements & document management",
-    "Local references",
-  ],
-  [
-    "Email gateway",
-    "Margin calls, expiry and broker instructions",
-    "Drafts only",
-  ],
-  [
-    "Payments & brokers",
-    "Disbursement, refunds and sale realization",
-    "Not connected",
-  ],
-];
 
 /* A tile's label / value pairs, each with an optional short line under its value (the
    edit form's own hint, so a figure is read the way the policy applies it). */
@@ -254,48 +221,6 @@ export function SettingsPage() {
                 ),
               ],
             ]}
-          />
-        </Panel>
-
-        {/* The SAP local relay and the user's own SAP sign-in (human, 2026-11-12). */}
-        <SapConnectionPanel />
-
-        <Panel
-          className="bento-wide"
-          title="Integration readiness"
-          subtitle="Connected banking, depository and core-ledger services"
-        >
-          {/* One chip per service: its name and status, what it covers under them. */}
-          <ul className="bento-services">
-            {SERVICES.map(([service, covers, status]) => (
-              <li key={service}>
-                <b>{service}</b>
-                <Badge>{status}</Badge>
-                <small>{covers}</small>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-
-        <Panel
-          className="bento-wide"
-          title="SAP product mapping"
-          subtitle="Product and flow types mapped to the core ledger"
-        >
-          <Table
-            cols={[
-              { key: "id", label: "LAS product" },
-              { key: "name", label: "Description" },
-              { key: "sap", label: "Configured SAP product" },
-              { key: "referenceSap", label: "Reference SAP product" },
-              {
-                key: "rate",
-                label: "Default annual rate",
-                render: (r) => r.rate + "%",
-              },
-            ]}
-            rows={data.products}
-            name="Product mappings"
           />
         </Panel>
       </div>

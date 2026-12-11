@@ -582,7 +582,14 @@ export async function overwriteColumns(service, row, patch, changedBy) {
   const res = await sapRequest(service, "PATCH", key(row.RequestID), "", { ...write, ChangedBy: str(changedBy).slice(0, 12), ChangedDate: stamp.date, ChangedTime: stamp.time }, { "if-match": row["@odata.etag"] || "*" });
   const saved = ok2(res) || res.status === 502 || res.status === 412 ? await getRequest(service, row.RequestID).catch(() => null) : null;
   if (matches(saved)) return { row: saved, written: Object.keys(write) };
-  if (ok2(res)) throw new DomainError(`SAP accepted the update of request ${row.RequestID}, but the new values could not be confirmed by reading the row.`, 502);
+  if (ok2(res)) {
+    // Which columns did not read back as sent. Lengths only, never the values (bank account numbers).
+    const differs = Object.entries(write)
+      .filter(([column, value]) => !saved || str(saved[column]) !== value)
+      .map(([column, value]) => `${column} (sent ${value.length} characters, SAP holds ${saved ? str(saved[column]).length : "no row"})`);
+    console.error(`CHANGE_REQUEST_READBACK_MISMATCH ${row.RequestID}: ${differs.join("; ") || "row could not be read"}`);
+    throw new DomainError(`SAP accepted the update of request ${row.RequestID}, but the new values could not be confirmed by reading the row: ${differs.join("; ") || "the row could not be read back"}.`, 502);
+  }
   throw refusal(res, `save the approved change on request ${row.RequestID}`);
 }
 const ok2 = (res) => res.status >= 200 && res.status < 300;

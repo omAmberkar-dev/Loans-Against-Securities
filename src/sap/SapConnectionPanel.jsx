@@ -13,7 +13,7 @@ import { loadSapConfig } from "./client.js";
 
 const MODE_NAMES = { direct: "Direct", bridge: "SAP Bridge", relay: "SAP local relay" };
 
-export function SapConnectionPanel() {
+export function SapConnectionPanel({ className = "bento-wide" }) {
   const [cfg, setCfg] = useState(null);
   const [cfgError, setCfgError] = useState("");
   const [check, setCheck] = useState(null);
@@ -29,7 +29,7 @@ export function SapConnectionPanel() {
     }
   };
   return (
-    <Panel className="bento-wide" title="SAP connection" subtitle="How LAS reaches SAP">
+    <Panel className={className} title="SAP connection" subtitle="How LAS reaches SAP">
       {cfgError && (
         <p className="error" role="alert">
           The SAP connection settings could not be read: {cfgError}

@@ -18,8 +18,10 @@ import { readAll } from "./security-class.mjs";
 import { sapService } from "./customer.mjs";
 import { getRequest, overwriteColumns } from "./customer-requests.mjs";
 import { BP_FIELDS, updateBusinessPartner } from "./bp-update.mjs";
+import { READINESS } from "../../services/customer-readiness-rules.mjs";
 import { lockedIn } from "../../services/change-request-rules.mjs";
 import { createReturn, openRound, resubmitReturn } from "./returns.mjs";
+import { assertNoOverlap, overlapMap } from "./change-request-overlap.mjs";
 
 const lit = (v) => `'${quote(String(v))}'`;
 
@@ -87,7 +89,10 @@ export function groupRequests(rows) {
 export async function listChangeRequestsFromSap(service, queue, deps = {}) {
   const read = deps.readAll || readAll;
   const list = groupRequests(await read(service, CHANGE_REQUEST_SET, queryFor(text(queue).toLowerCase()), "customer change requests"));
-  return withNames(list, read);
+  // A request sharing a detail with another open one of the customer carries duplicate_of (an optional field), on both rows. Best effort.
+  const twins = await (async () => overlapMap(deps.onbService || sapService("lasOnb"), { readAll: read }))().catch(() => ({}));
+  const flagged = list.map((c) => (twins[c.id] ? { ...c, duplicate_of: twins[c.id].map(({ id, kind, label }) => ({ id, kind, label })) } : c));
+  return withNames(flagged, read);
 }
 
 /* The customer's business partner, by Customer Central's rule (sap_customers.partner_by_email): the T009 row's own
@@ -172,7 +177,10 @@ const FIELD = {
   udyam_number: { key: "udyam_number", t009: "UdyamRegNo" },
   registration_number: { key: "registration_number", t009: "CompRegno" },
 };
-const fieldOf = (name) => FIELD[name] || { key: name, t009: null };
+/* The same entries by the screen's key too: the portal stores a bank change as account_holder_name, bank_account_no, branch_name and
+   ifsc_code, which FIELD (keyed by SAP's T9 names) does not list. Without this, approval refused those fields as "unknown". */
+const FIELD_BY_KEY = Object.fromEntries(Object.values(FIELD).map((f) => [f.key, f]));
+const fieldOf = (name) => FIELD[name] || FIELD_BY_KEY[name] || { key: name, t009: null };
 
 /* One change request for the dialog: the header, its changed fields with old and new values, and the customer's current values. 404 when SAP has no such request. */
 export async function getChangeRequest(id) {
@@ -208,6 +216,10 @@ export async function getChangeRequest(id) {
     locked_reason: lock.locked_reason,
     // Fields a change request may not change (change-request-rules.mjs); approving refuses while any is listed.
     locked_fields: lockedIn(Object.keys(newValues)),
+    // Fields whose current value is neither what the request saw nor what it asks (the dialog warns; approving refuses): optional.
+    changed_since_requested: Object.keys(newValues).filter(
+      (k) => k in current && !same(current[k], newValues[k]) && !same(current[k], oldValues[k]),
+    ),
     history: [],
   };
 }
@@ -219,8 +231,8 @@ export async function getChangeRequest(id) {
  *   forward  maker:   REQUESTED -> FORWARDED (maker_user, maker_at)
  *   reject   maker:   REQUESTED -> REJECTED, or checker: FORWARDED -> REJECTED (customer_reason = the remark)
  *   return   maker:   REQUESTED -> RETURNED, or checker: FORWARDED -> RETURNED (customer_reason = the remark)
- *   approve  checker: FORWARDED -> APPLIED, DEMAT and BANK only. The customer's values are written first (completeDetails:
- *            fills only the fields the record leaves empty), then the status. A refused status PATCH leaves the values
+ *   approve  checker: FORWARDED -> APPLIED, DEMAT and BANK only. The customer's values are written first (applyDetailsChange:
+ *            each field filled or overwritten), then the status. A refused status PATCH leaves the values
  *            written and the request Forwarded: approving again does not write them twice.
  * Every other kind (PROFILE, CORRECTION) keeps refusing approve by name: writing those values is SAP's job.
  */
@@ -246,15 +258,40 @@ async function patchHeader(service, rid, etag, patch) {
   throw refuse(`SAP refused to set ${patch.status} on change request ${rid}: ${why}. Nothing else was changed.`, res.status >= 400 && res.status < 500 ? res.status : 502);
 }
 
-/* The approved values of a request, in completeDetails' keys, from its changed fields on the read view. */
-async function valuesOfRequest(rid, kind) {
-  const rows = await readAll(sapService("lasChangeReq"), CHANGE_REQUEST_SET, `$filter=${encodeURIComponent(`ChangeReqID eq '${quote(rid)}'`)}`, "the change's values");
-  const values = {};
+/*
+ * A Demat or Bank change on approval (human, 2026-12-11): each requested value is validated with the readiness rules, then written
+ * over the customer's T009 row, filling an empty field and overwriting one that holds another value (overwriteColumns). A field
+ * changed since it was requested stops the approval, as a change of details does (staleAndPending). Both writes are idempotent:
+ * a failure leaves the request Forwarded, and approving again finishes it.
+ */
+export async function applyDetailsChange(rid, customerId, kindCode, who, deps = {}) {
+  const fields = READINESS[kindCode.toLowerCase()].fields;
+  const rows = await (deps.readAll || readAll)(sapService("lasChangeReq"), CHANGE_REQUEST_SET, `$filter=${encodeURIComponent(`ChangeReqID eq '${quote(rid)}'`)}`, "the change's values");
+  const changes = [];
   for (const r of rows.filter((x) => text(x.FieldKey))) {
     const name = text(r.FieldKey);
-    values[kind === "BANK" ? LAS_KIND_OF_FIELD[name] || name : name] = text(r.NewValue);
+    const key = kindCode === "BANK" ? LAS_KIND_OF_FIELD[name] || name : name;
+    const field = fields.find((f) => f.key === key);
+    if (!field) throw refuse(`LAS does not know where to write ${key} on the customer record, so the change was not applied.`, 501);
+    const value = field.clean(text(r.NewValue));
+    const problem = field.check(value);
+    if (problem) throw refuse(`${field.label}: ${problem}`, 400);
+    changes.push({ key, t009: field.column, value, old: text(r.OldValue) });
   }
-  return values;
+  if (!changes.length) throw refuse(`Change request ${rid} lists no changed field, so there is nothing to apply.`, 409);
+  const web = sapService("lasWeb");
+  const row = await (deps.getRequest || getRequest)(web, customerId);
+  if (!row) throw refuse(`The customer record ${customerId} was not found in SAP.`, 404);
+  const { stale, pending } = staleAndPending(changes, row);
+  if (stale.length) {
+    throw refuse(
+      `The record changed since this was requested: ${stale.map((s) => `${s.key} was "${s.old}" when requested, now "${s.current}"`).join("; ")}. Reject or return the request instead of overwriting it.`,
+      409,
+    );
+  }
+  if (pending.length) await (deps.overwriteColumns || overwriteColumns)(web, row, Object.fromEntries(pending.map((c) => [c.t009, c.value])), who);
+  console.log(`CHANGE_REQUEST_APPLIED ${rid} customer=${customerId} kind=${kindCode} fields=${pending.map((c) => c.key).join(",") || "none"} by=${who}`);
+  return { fields: pending.map((c) => c.key) };
 }
 
 /*
@@ -265,7 +302,7 @@ async function valuesOfRequest(rid, kind) {
  */
 export async function applyProfileChange(rid, customerId, partner, who, deps = {}) {
   const rows = await (deps.readAll || readAll)(sapService("lasChangeReq"), CHANGE_REQUEST_SET, `$filter=${encodeURIComponent(`ChangeReqID eq '${quote(rid)}'`)}`, "the change's values");
-  const changes = rows.filter((x) => text(x.FieldKey)).map((r) => ({ ...fieldOf(text(r.T9Field) || text(r.FieldKey)), value: text(r.NewValue) }));
+  const changes = rows.filter((x) => text(x.FieldKey)).map((r) => ({ ...fieldOf(text(r.T9Field) || text(r.FieldKey)), value: text(r.NewValue), old: text(r.OldValue) }));
   if (!changes.length) throw refuse(`Change request ${rid} lists no changed field, so there is nothing to apply.`, 409);
   const locked = lockedIn(changes.map((c) => c.key));
   if (locked.length) throw refuse(`This change asks to change ${locked.join(", ")}, which cannot be changed by a change request. Reject it instead.`, 409);
@@ -274,12 +311,44 @@ export async function applyProfileChange(rid, customerId, partner, who, deps = {
   const web = sapService("lasWeb");
   const row = await (deps.getRequest || getRequest)(web, customerId);
   if (!row) throw refuse(`The customer record ${customerId} was not found in SAP.`, 404);
-  const { row: saved } = await (deps.overwriteColumns || overwriteColumns)(web, row, Object.fromEntries(changes.map((c) => [c.t009, c.value])), who);
+  // A field that already holds the requested value is applied: not written again. One that no longer holds what the request saw
+  // (its old value) was changed meanwhile: the approval stops with a warning, never overwriting it without notice.
+  const { stale, pending } = staleAndPending(changes, row);
+  if (stale.length) {
+    throw refuse(
+      `The record changed since this was requested: ${stale.map((s) => `${s.key} was "${s.old}" when requested, now "${s.current}"`).join("; ")}. Reject or return the request instead of overwriting it.`,
+      409,
+    );
+  }
+  const { row: saved } = pending.length
+    ? await (deps.overwriteColumns || overwriteColumns)(web, row, Object.fromEntries(pending.map((c) => [c.t009, c.value])), who)
+    : { row };
   const values = Object.fromEntries(changes.map((c) => [c.key, c.value]));
   const toBp = Object.fromEntries(Object.entries(values).filter(([k]) => BP_FIELDS.includes(k)));
   const bp = Object.keys(toBp).length ? await (deps.updateBusinessPartner || updateBusinessPartner)(partner, { ...toBp, bank_name: values.bank_name, branch_name: values.branch_name }, saved) : [];
-  console.log(`CHANGE_REQUEST_APPLIED ${rid} customer=${customerId} bp=${partner} t009=${changes.map((c) => c.key).join(",")} bp_fields=${bp.join(",") || "none"} by=${who}`);
-  return { t009: changes.map((c) => c.key), bp };
+  console.log(`CHANGE_REQUEST_APPLIED ${rid} customer=${customerId} bp=${partner} t009=${pending.map((c) => c.key).join(",") || "none"} already_applied=${changes.filter((c) => !pending.includes(c)).map((c) => c.key).join(",") || "none"} bp_fields=${bp.join(",") || "none"} by=${who}`);
+  return { t009: pending.map((c) => c.key), bp };
+}
+
+/* Compared as the screens show them: trimmed, case and inner spacing ignored. */
+const same = (a, b) => text(a).replace(/\s+/g, " ").toLowerCase() === text(b).replace(/\s+/g, " ").toLowerCase();
+
+/* The changes of a request against the customer's row: `pending` still to write, `stale` the fields whose current value is neither the
+   one the request saw (old) nor the requested one. Fields the row does not carry are never stale. */
+export function staleAndPending(changes, row) {
+  const pending = [];
+  const stale = [];
+  for (const c of changes) {
+    if (!c.t009 || !(c.t009 in row)) {
+      pending.push(c);
+      continue;
+    }
+    const current = text(row[c.t009]);
+    if (same(current, c.value)) continue; // already applied
+    if (!same(current, c.old)) stale.push({ key: c.key, old: c.old, current });
+    pending.push(c);
+  }
+  return { pending, stale };
 }
 
 /* A change request's pushbacks in SAP's return tables (LasReturnEntity CHANGE_REQ: the maker's go to the customer, the checker's to the maker). */
@@ -303,6 +372,8 @@ export async function actOnChangeRequest(id, { action, role, by, remark } = {}, 
   if (act === "forward") {
     if (as !== "maker") throw refuse("Only a maker forwards a change to the checker.", 403);
     if (status !== "REQUESTED") throw waiting("REQUESTED");
+    // Never two open requests for one detail of a customer (change-request-overlap.mjs).
+    await (deps.assertNoOverlap || assertNoOverlap)(service, rid, deps.overlap);
     // A checker's pushback still open is answered by this forward (its round closes: resubmitted).
     const open = await (deps.openRound || openRound)(sapService("lasReturn"), CR_RETURN_TYPE, rid);
     if (open) await (deps.resubmitReturn || resubmitReturn)(sapService("lasReturn"), CR_RETURN_TYPE, rid, open.round_no);
@@ -345,6 +416,7 @@ export async function actOnChangeRequest(id, { action, role, by, remark } = {}, 
     throw refuse(`Approve is not available for a ${text(head.kind) || "this"} change: only a change of details (PROFILE), Demat or Bank is applied here.`, 501);
   if (status !== "FORWARDED") throw waiting("FORWARDED");
   if (text(head.maker_user).toLowerCase() === who.toLowerCase()) throw refuse("Maker and checker must be different users: you forwarded this change.", 403);
+  await (deps.assertNoOverlap || assertNoOverlap)(service, rid, deps.overlap);
   const partner = text(head.business_partner) || (await partnerOfCustomer(text(head.customer_id), deps));
   if (!partner) throw refuse("This change has no customer record in SAP, so it cannot be approved.", 409);
   const lock = await lockOf(partner);
@@ -354,10 +426,8 @@ export async function actOnChangeRequest(id, { action, role, by, remark } = {}, 
     await patchHeader(service, rid, etag, { status: "APPLIED", checker_user: who, checker_at: now(), applied_at: now() });
     return { ok: true, id: rid, status: STATUS_WORDS.APPLIED };
   }
-  const { completeDetails } = await import("../../integrations/customer-readiness.mjs");
-  const kind = text(head.kind).toLowerCase();
-  // SAP's values first, under the checker's session. A failure stops here: the status is not written.
-  await completeDetails(partner, kind, await valuesOfRequest(rid, text(head.kind).toUpperCase()), who);
+  // The requested values over the customer's row first. A failure stops here: the status is not written.
+  await applyDetailsChange(rid, text(head.customer_id), kindCode, who, deps.details);
   await patchHeader(service, rid, etag, { status: "APPLIED", checker_user: who, checker_at: now(), applied_at: now() });
   return { ok: true, id: rid, status: STATUS_WORDS.APPLIED };
 }

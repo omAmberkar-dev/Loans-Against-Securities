@@ -11,6 +11,7 @@ import {
   runCommand,
   signOut as endSession,
 } from "./api/endpoints.js";
+import { ACCESS_CHANGED_EVENT } from "./api/client.js";
 import { Splash } from "./components/Splash.jsx";
 import { MissingDetailsDialog } from "./pages/customers/MissingDetailsDialog.jsx";
 import { MISSING_CODE } from "../server/services/customer-readiness-rules.mjs";
@@ -41,6 +42,8 @@ import { PrepaymentApprovalPage } from "./pages/PrepaymentApprovalPage.jsx";
 import { PaymentMonitorPage } from "./pages/PaymentMonitorPage.jsx";
 import { ReportsPage } from "./pages/ReportsPage.jsx";
 import { SettingsPage } from "./pages/SettingsPage.jsx";
+import { IntegrationsPage } from "./pages/IntegrationsPage.jsx";
+import { SapConfigPage } from "./pages/SapConfigPage.jsx";
 import { AccessAdminPage } from "./pages/AccessAdminPage.jsx";
 import { workspaceModel } from "./state/workspaceModel.js";
 import { tableColumns } from "./tables/columns.jsx";
@@ -53,6 +56,7 @@ import { successMessage } from "./utils/messages.js";
    minute (human, 2026-11-14: "many API calls repeatedly ... remove the redundant ones"): each read
    is some 15 SAP services; a save still reloads at once. */
 const POLL_MS = 60000;
+const sameGrants = (a, b) => JSON.stringify([...(a?.grants || [])].sort()) === JSON.stringify([...(b?.grants || [])].sort());
 
 /* Route id (the URL hash, and NAV in layout/navigation.js) → page component. */
 const PAGES = {
@@ -76,7 +80,9 @@ const PAGES = {
   masterdata: MasterDataPage,
   accounting: AccountingPage,
   reports: ReportsPage,
-  settings: SettingsPage,
+  lendingpolicy: SettingsPage,
+  integrations: IntegrationsPage,
+  sapconfig: SapConfigPage,
   access: AccessAdminPage,
 };
 /* The URL hash: "page", or "page/tab" for one screen of a page, so that screen can be linked
@@ -87,6 +93,8 @@ const routeOf = (hash) => {
   // The Collateral shortfall monitoring page was removed (human, 2026-11-04): an old #risk link
   // opens the Limit Monitoring Report, which reads the same daily valuation run.
   if (page === "risk") return { page: "limits", tab: "" };
+  // "Settings & integrations" was split in three (human, 2026-12-10): an old #settings link opens the Lending policy.
+  if (page === "settings") return { page: "lendingpolicy", tab: "" };
   // Limit monitoring is its own page now (human, 2026-11-04); its Reports & audit link opens it.
   if (page === "reports" && tab === "limit-monitoring") return { page: "limits", tab: "" };
   return { page: page || "overview", tab };
@@ -132,12 +140,20 @@ export function App() {
     const resync = () =>
       document.visibilityState !== "hidden" &&
       getCurrentUser()
-        .then((r) => setUser((u) => (u && u.username !== r.user.username ? r.user : u)))
+        .then((r) => setUser((u) => (u && (u.username !== r.user.username || !sameGrants(u, r.user)) ? r.user : u)))
         .catch(() => {});
+    /* An admin changed this user's roles while the page is open: the server ran a call with the new access and
+       said so (src/api/client.js), so who the user is now is read again, and the pages, tabs and buttons follow. */
+    const accessChanged = () =>
+      getCurrentUser()
+        .then((r) => setUser((u) => (u && !sameGrants(u, r.user) ? r.user : u)))
+        .catch(() => {});
+    window.addEventListener(ACCESS_CHANGED_EVENT, accessChanged);
     window.addEventListener("focus", resync);
     document.addEventListener("visibilitychange", resync);
     return () => {
       window.removeEventListener("hashchange", hash);
+      window.removeEventListener(ACCESS_CHANGED_EVENT, accessChanged);
       window.removeEventListener("focus", resync);
       document.removeEventListener("visibilitychange", resync);
     };

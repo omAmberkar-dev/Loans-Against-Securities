@@ -12,7 +12,12 @@ const MIN = 60 * 1000;
 export const getHealth = () => request("/health");
 /* Whether SAP (behind the VPN) can be reached: { reachable, reason } (server/integrations/sap/connection.mjs). */
 export const getSapConnection = () => request("/sap/connection");
-export const getCurrentUser = () => request("/me");
+/* A reload re-reads the user's roles; when they changed the server sends a fresh token (same expiry) to keep. */
+export const getCurrentUser = () =>
+  request("/me").then((r) => {
+    if (r?.token) keepSessionToken(r.token);
+    return r;
+  });
 export const signIn = (username, password) =>
   request("/login", { username, password }).then((r) => {
     keepSessionToken(r?.token);

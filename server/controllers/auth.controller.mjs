@@ -83,9 +83,26 @@ export async function login({ req, res }, deps = {}) {
 /* What the screens get of a user: who, their roles, and the grants that decide which pages, cards and buttons show. */
 const shown = (user) => ({ username: user.username, role: user.role, roles: user.roles || [user.role], grants: user.grants || [], name: user.name || "", designation: user.designation || "" });
 
-/* GET /api/me — the signed-in user, so a reload can skip the login page. */
-export function me({ res, user }) {
-  return sendJson(res, 200, { user: shown(user) });
+/* GET /api/me — the signed-in user, so a reload can skip the login page.
+   The grants ride in the signed token from sign-in, so a role an admin edits meanwhile would not reach an open
+   session until it expired. A reload therefore re-reads the user's roles from SAP, as a fresh logon would, and when
+   they differ issues a new token (same expiry) in the cookie and the body. A user who no longer holds session:login is
+   signed out (401). If SAP cannot be read just now, the session carries on with the grants it has. */
+export async function me({ req, res, user }, deps = {}) {
+  if (!usersFromSap() || !user.token) return sendJson(res, 200, { user: shown(user) });
+  let access;
+  try {
+    access = await (deps.accessOf || accessOf)(user.username, todayIst());
+  } catch {
+    return sendJson(res, 200, { user: shown(user) });
+  }
+  if (!holds(access.grants, "session", "login")) throw new DomainError("Please sign in.", 401);
+  const same = (a, b) => JSON.stringify([...(a || [])].sort()) === JSON.stringify([...(b || [])].sort());
+  if (same(access.grants, user.grants) && same(access.roles, user.roles)) return sendJson(res, 200, { user: shown(user) });
+  const fresh = { ...user, role: access.roles.join(", "), roles: access.roles, grants: access.grants };
+  const token = issueSession(user.username, user.expires, fresh.role, user.name, { roles: fresh.roles, grants: fresh.grants, designation: user.designation });
+  const maxAge = Math.max(0, Math.floor((user.expires - Date.now()) / 1000));
+  return sendJson(res, 200, { user: shown(fresh), token }, { "Set-Cookie": `${SESSION_COOKIE}=${token}; HttpOnly; ${siteRules(req)}; Path=/; Max-Age=${maxAge}` });
 }
 
 /* POST /api/logout */

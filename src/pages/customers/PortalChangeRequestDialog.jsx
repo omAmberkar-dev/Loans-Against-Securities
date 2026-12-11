@@ -168,6 +168,15 @@ export function PortalChangeRequestDialog({ id, role, seed, onDone, onClose }) {
                   </span>
                 </div>
               )}
+              {req.changed_since_requested?.length > 0 && (
+                <div className="prv-warning" role="note">
+                  <AlertTriangle size={16} />
+                  <span>
+                    The record changed since this was requested ({req.changed_since_requested.map(fieldLabel).join(", ")}): it no longer holds what the
+                    customer saw. Approving would overwrite it, so it is refused. Reject or return the request instead.
+                  </span>
+                </div>
+              )}
               {req.locked_fields?.length > 0 && (
                 <div className="prv-warning" role="note">
                   <AlertTriangle size={16} />

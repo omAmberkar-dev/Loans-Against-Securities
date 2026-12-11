@@ -20,9 +20,11 @@ import {
   ListChecks,
   Lock,
   ReceiptText,
-  Settings,
   Users,
   UserCog,
+  Plug,
+  Scale,
+  Server,
   WalletCards, Undo2, FileCheck2, Gavel } from "lucide-react";
 export const NAV = [
   ["overview", "Overview", LayoutDashboard],
@@ -50,15 +52,20 @@ export const NAV = [
   // Pledged shares sold when the collateral falls short (docs/SALE-OF-SECURITIES.md).
   ["sale", "Sale of Securities", Gavel],
   // The facilities past maturity with nothing outstanding, ready for the maker to close (human, 2026-11-17).
-  // ["closure", "Loan closure", FileCheck2],
+  // Gated by the closure grants (utils/authorizations.js): the maker and admin (closure:create) and the checker and admin (closure:approve) see it; nobody else.
+  ["closure", "Loan closure", FileCheck2, "closureInitiate|closureDecide"],
   ["masterdata", "Master data", Layers],
   // Its own page (human, 2026-11-04), in the Administration section; not under Reports & audit.
   ["limits", "Limit monitoring", Gauge],
   ["accounting", "SAP accounting", Building2],
   ["reports", "Reports & audit", BarChart3],
-  ["settings", "Settings & integrations", Settings],
   // User and role administration (docs/ROLE-BASED-USERS.md): shown with the userAdmin or roleAdmin display grant.
   ["access", "Users & roles", UserCog, "userDisplay|roleDisplay"],
+  // "Settings & integrations" split in three (human, 2026-12-10), under their own sidebar section. The lending
+  // policy is readable by everyone (its Edit button needs settings:maintain); the other two need that grant.
+  ["lendingpolicy", "Lending policy", Scale],
+  ["integrations", "Integrations", Plug, "settingsSave"],
+  ["sapconfig", "SAP configuration", Server, "settingsSave"],
 ];
 /* The sidebar's group labels, each shown above the page it names (the reference UI's
    Dashboard · Origination · Servicing · Administration). Labels only: no page moves. */
@@ -67,6 +74,7 @@ export const NAV_GROUPS = {
   customers: "Origination",
   loans: "Servicing",
   masterdata: "Administration",
+  lendingpolicy: "Settings",
 };
 export const DESC = {
   overview:
@@ -96,6 +104,8 @@ export const DESC = {
   accounting: "Review balanced accounting entries across the loan book.",
   reports:
     "Reports on the loan book: days past due, collateral, sanctions, drawdowns, receipts, collections and allocations.",
-  settings: "Configure lending policies and review external service readiness.",
+  lendingpolicy: "The loan-to-value, margin, limit and operating rules lending runs on.",
+  integrations: "How far each external service (depository, prices, KYC, e-mail, payments) is connected.",
+  sapconfig: "How LAS reaches SAP, and the product mapping to the core ledger.",
   access: "Who may sign in, the roles they hold and what each role allows.",
 };

@@ -62,6 +62,7 @@ export function findSession(token, now = Date.now()) {
   const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : undefined);
   return {
     username: claims.u,
+    expires: Number(claims.e),
     role,
     name: typeof claims.n === "string" ? claims.n : "",
     designation: typeof claims.d === "string" ? claims.d : "",

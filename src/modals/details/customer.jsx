@@ -9,6 +9,7 @@ import { details, section, strip } from "./detailsGrid.jsx";
 export function customerDetail(workspace) {
   const {
     act,
+    can,
     checker,
     customer,
     form,
@@ -120,7 +121,7 @@ export function customerDetail(workspace) {
           </Button>
         </>
       )}
-      {maker && (
+      {can("proposalCreate") && (
         <Button secondary onClick={newProposal}>
           New application
         </Button>
