@@ -1378,3 +1378,31 @@ li.nav-search-empty {
   grid-auto-rows: max-content;
   align-content: start;
 }
+
+/* The current page: no highlight; it looks like every other row (human, 2026-12-11). */
+.sidebar nav button.active,
+.sidebar .nav-section-items button.active,
+.nav-collapsed .sidebar:not(:hover) .nav-section-items button.active {
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+}
+.sidebar nav button.active .nav-icon,
+.nav-collapsed .sidebar:not(:hover) .nav-section-items button.active .nav-icon {
+  color: inherit;
+}
+
+/* No highlight in the sidebar (human, 2026-12-11): section headers and the current page look like every other row. */
+.sidebar nav button.nav-section-head,
+.sidebar nav .nav-section.open > .nav-section-head {
+  background: transparent;
+  color: var(--text-on-nav);
+  box-shadow: none;
+}
+.sidebar nav button.nav-section-head .nav-section-icon {
+  color: inherit;
+}
+.sidebar nav button.active,
+.sidebar .nav-section-items button.active {
+  font-weight: inherit;
+}
