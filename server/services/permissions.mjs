@@ -69,9 +69,9 @@ export const permissions = {
   receiptResubmit: ["maker", "admin"],
   // Only the checker allocates an approved receipt, with no second approval (human,
   // 2026-10-13); the maker views the result. Admin holds both roles, as everywhere here.
-  receiptAllocate: ["checker", "admin"],
+  receiptAllocate: ["admin"],
   // SAP's allocation of approved receipts (sap/allocation.mjs, action `allocate`): checker only.
-  allocationPost: ["checker", "admin"],
+  allocationPost: ["admin"],
   // A prepayment from a receipt's excess: the maker raises it, for approval (prepayment.mjs).
   prepaymentSubmit: ["maker", "admin"],
   // A receipt's excess refunded to the customer (human, 2026-11-17): the maker asks (Prepayment →
@@ -97,8 +97,8 @@ export const permissions = {
   // the maker and the checker, as the margin monitor it replaced; Run now, and a customer's
   // registered email address in full, for the checker only (the others see it masked).
   collateralMonitorView: ["maker", "checker", "admin"],
-  collateralMonitorRun: ["checker", "admin"],
-  collateralMonitorEmails: ["checker", "admin"],
+  collateralMonitorRun: ["admin"],
+  collateralMonitorEmails: ["admin"],
   saleCreate: ["maker", "admin"],
   saleAdvance: ["checker", "admin"],
   releaseRequest: ["maker", "admin"],
@@ -120,7 +120,7 @@ export const permissions = {
   sanctionJobRun: ["admin"],
   portalDrawdownAct: ["maker", "admin"],
   paymentInitiate: ["checker", "admin"],
-  postingPost: ["checker", "admin"],
+  postingPost: ["admin"],
   // Administration and audit (docs/ROLE-BASED-USERS.md).
   userDisplay: ["admin"],
   userMaintain: ["admin"],

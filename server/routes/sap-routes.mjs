@@ -17,7 +17,7 @@ import {
 } from "../controllers/sale-request.controller.mjs";
 import { postReceiptRefund } from "../controllers/receipt-refund.controller.mjs";
 import { runCommand } from "../controllers/command.controller.mjs";
-import { sapConnectionStatus, urlConfigGet, urlConfigReload } from "../controllers/health.controller.mjs";
+import { sapConnectionStatus, urlConfigGet, urlConfigReload, urlConfigSave } from "../controllers/health.controller.mjs";
 import { getSanctions } from "../controllers/sanction.controller.mjs";
 import { getPushbackHistory } from "../controllers/pushback.controller.mjs";
 import { getTpiCollateral } from "../controllers/tpi-collateral.controller.mjs";
@@ -85,6 +85,7 @@ export const sapRoutes = [
   // The URL master (docs/URL-CONFIG-IN-SAP.md): what was read, and Reload addresses (an admin).
   { method: "GET", path: "/api/sap/url-config", handler: urlConfigGet },
   { method: "POST", path: "/api/sap/url-config/reload", handler: urlConfigReload },
+  { method: "POST", path: "/api/sap/url-config/save", handler: urlConfigSave },
   { method: "GET", path: "/api/sap/company-codes", handler: getCompanyCodes },
   { method: "GET", path: "/api/sap/business-partners", handler: getBusinessPartners },
   { method: "GET", path: "/api/sap/product-types", handler: getProductTypes },

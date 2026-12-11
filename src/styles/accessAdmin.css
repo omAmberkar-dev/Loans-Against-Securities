@@ -72,3 +72,60 @@
 .modal .role-card.locked { cursor: default; opacity: 0.75; }
 .modal .role-card.locked input { cursor: default; }
 .modal .role-picker-empty { grid-column: 1 / -1; margin: 8px 0; color: var(--text-secondary); font-size: 13px; }
+
+/* The role dialog (reference: FS Serve's New role): a boxed select-all row, grouped sections with shaded
+   header rows and bulk boxes, dashes where an activity does not apply, and a footer note. */
+.modal .role-all {
+  display: flex; align-items: flex-start; gap: 12px;
+  margin: 8px var(--space-6) 12px; padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-subtle); cursor: pointer;
+}
+.modal .role-all input { margin-top: 3px; width: 18px; height: 18px; cursor: pointer; }
+.modal .role-all b { display: block; font-size: 13px; }
+.modal .role-all small { display: block; margin-top: 2px; color: var(--text-muted, #637690); font-size: 12px; }
+/* Group rows: an opaque blue tint (laid over the surface so the sticky cells never show boxes through them). */
+.modal .grant-grid tbody tr.grant-group th[scope="row"],
+.modal .grant-grid tbody tr.grant-group td,
+.modal .grant-grid tbody tr.grant-group:hover th[scope="row"],
+.modal .grant-grid tbody tr.grant-group:hover td {
+  background: linear-gradient(rgba(18, 101, 200, 0.09), rgba(18, 101, 200, 0.09)), var(--surface, #fff);
+  color: var(--primary-blue);
+  font-weight: 700;
+}
+.modal .grant-grid td.grant-none { color: var(--text-muted, #9aa8bb); user-select: none; }
+/* The grid takes the dialog's spare height instead of a fixed share of the screen. */
+.modal.role-dialog .table-scroll { flex: 1 1 auto; min-height: 240px; max-height: none; }
+.modal .role-foot-note { margin: 4px var(--space-6) 8px; color: var(--text-muted, #637690); font-size: 12px; line-height: 1.5; }
+
+/* A tighter head and select-all row, so the grid keeps most of the dialog's height. */
+.modal.role-dialog .form-grid.role-head { padding-top: 14px; padding-bottom: 4px; }
+.modal.role-dialog .role-all { margin-top: 4px; margin-bottom: 8px; padding: 8px 12px; align-items: center; }
+.modal.role-dialog .role-all input { margin-top: 0; }
+.modal.role-dialog .grant-grid td,
+.modal.role-dialog .grant-grid tbody th[scope="row"] { padding-top: 8px; padding-bottom: 8px; }
+
+/* The IAM-style Users page: list with row selection, a user page with a summary and tabs. */
+.access-admin-page .iam-actions { display: flex; gap: 8px; }
+.access-admin-page .iam-lede { margin: 0 0 12px; color: var(--text-secondary); font-size: 13px; }
+.iam-status { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.iam-status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--text-tertiary, #9aa8bb); }
+.iam-status.on { color: var(--success, #1a7f4b); }
+.iam-status.on::before { background: var(--success, #1a7f4b); }
+.iam-crumbs { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); }
+.iam-crumbs button { padding: 0; border: 0; background: none; color: var(--primary-blue); font: inherit; cursor: pointer; }
+.iam-crumbs button:hover { text-decoration: underline; }
+.iam-user { display: grid; gap: 16px; }
+.iam-user-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.iam-user-head h2 { margin: 0; font-size: 20px; }
+.iam-summary { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px 24px; margin: 0; }
+.iam-summary dt { margin-bottom: 4px; color: var(--text-tertiary, #637690); font-size: 12px; font-weight: 600; }
+.iam-summary dd { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.iam-bar { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+.iam-table td, .iam-table th { vertical-align: middle; }
+.iam-table td input[type="date"] { min-width: 140px; }
+.iam-state { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--surface-subtle); font-size: 12px; font-weight: 600; }
+.iam-state.active { background: #e6f5ec; color: #1a7f4b; }
+.iam-state.scheduled { background: var(--primary-soft); color: var(--primary-blue); }
+.iam-chips span { display: inline-block; margin: 2px 6px 2px 0; padding: 2px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-subtle); font-size: 12px; }
+.iam-reset { display: flex; align-items: flex-end; gap: 12px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+.iam-reset .field { flex: 0 1 320px; margin: 0; }

@@ -11,6 +11,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Button } from "../components/Button.jsx";
 import { Modal } from "../components/Modal.jsx";
 import { Panel } from "../components/Panel.jsx";
+import { ACTIVITIES, AREAS, COMMANDS } from "../utils/authorizations.js";
 import { Table } from "../components/Table.jsx";
 import { Tabs } from "../components/Tabs.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
@@ -256,52 +257,364 @@ function UserDialog({ user, roles, isNew, editable, self, onSaved, onClose }) {
   );
 }
 
+/* The IAM-style Users page (human, 2026-12-11, after AWS IAM): a list with a selection box on each row, a
+   "Deactivate" button and a "New user" button over it; a click on a user opens their own page: a summary, then
+   Permissions (roles), Authorizations (what the roles add up to) and Security credentials. */
+
+function StatusDot({ on }) {
+  return <span className={"iam-status " + (on ? "on" : "off")}>{on ? "Active" : "Inactive"}</span>;
+}
+
+const assignmentState = (a) => (validNow(a) ? "Active" : a.validFrom > today() ? "Scheduled" : "Expired");
+
+/* Every grant a user's roles give today: a composite role adds its roles' grants, an inactive role adds none. */
+function effectiveGrants(held, roles) {
+  const byId = new Map(roles.map((r) => [r.roleId, r]));
+  const seen = new Set();
+  const grants = new Set();
+  const walk = (id) => {
+    const r = byId.get(id);
+    if (!r || seen.has(id) || r.active === false) return;
+    seen.add(id);
+    if (r.composite) r.children.forEach(walk);
+    else r.grants.forEach((g) => grants.add(g));
+  };
+  held.forEach(walk);
+  return grants;
+}
+
+const canDeactivate = (u, me) => u.active && u.userId !== me && u.userId !== "system";
+
+function UserPage({ user, roles, rolesKnown, editable, self, onBack, onChanged }) {
+  const [tab, setTab] = useState("permissions");
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState({});
+  const [draft, setDraft] = useState(user.roles);
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [ok, setOk] = useState("");
+  useEffect(() => setDraft(user.roles), [user]);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(user.roles);
+  const locked = !editable || user.userId === "system";
+  const roleOf = (id) => roles.find((r) => r.roleId === id);
+  const unused = roles.filter((r) => !draft.some((a) => a.roleId === r.roleId));
+  const held = user.roles.filter(validNow).map((a) => a.roleId);
+  const grants = useMemo(() => effectiveGrants(held, roles), [held.join(","), roles]);
+
+  async function run(what, work, done) {
+    setBusy(what);
+    setError("");
+    setOk("");
+    try {
+      const saved = await work();
+      setOk(done);
+      onChanged(saved);
+      return true;
+    } catch (e) {
+      setError(e.message);
+      return false;
+    } finally {
+      setBusy("");
+    }
+  }
+  const startEdit = () => {
+    setForm({
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      department: user.department,
+      designation: user.designation,
+      active: user.active,
+    });
+    setEditing(true);
+  };
+  const saveDetails = async () => {
+    const fields = self ? { ...form, active: undefined } : form;
+    if (await run("details", () => updateUser(user.userId, fields), "Details are saved. They apply at the next sign-in.")) setEditing(false);
+  };
+  const saveRoles = () => run("roles", () => updateUser(user.userId, { roles: draft }), "Roles are saved. They apply at the next sign-in.");
+  const resetPassword = async () => {
+    if (await run("password", () => updateUser(user.userId, { password }), "The password is reset.")) setPassword("");
+  };
+  const setDate = (i, k, v) => setDraft((d) => d.map((a, j) => (j === i ? { ...a, [k]: v } : a)));
+  const field = (k, label, props = {}) => (
+    <label className="field">
+      <span>{label}</span>
+      <input value={form[k] ?? ""} onChange={(e) => setForm({ ...form, [k]: e.target.value })} {...props} />
+    </label>
+  );
+
+  const summary = [
+    ["Name", user.name],
+    ["Email", user.email],
+    ["Phone", user.phone],
+    ["Department", user.department],
+    ["Designation", user.designation],
+  ];
+  const byArea = [...grants].reduce((m, g) => {
+    const [area, activity] = g.split(":");
+    m.set(area, [...(m.get(area) || []), activity]);
+    return m;
+  }, new Map());
+  const everything = grants.has("*:*");
+
+  return (
+    <div className="iam-user">
+      <nav className="iam-crumbs" aria-label="Breadcrumb">
+        <button type="button" onClick={onBack}>
+          Users
+        </button>
+        <span aria-hidden="true">›</span>
+        <b>{user.userId}</b>
+      </nav>
+      <header className="iam-user-head">
+        <h2>{user.userId}</h2>
+        {editable && !self && user.active && user.userId !== "system" && (
+          <Button small secondary danger loading={busy === "deactivate"} onClick={() => run("deactivate", () => deactivateUser(user.userId), `${user.userId} is deactivated.`)}>
+            Deactivate
+          </Button>
+        )}
+      </header>
+      <Note error={error} ok={ok} />
+      <Panel title="Summary" action={!locked && !editing && <Button small secondary onClick={startEdit}>Edit</Button>}>
+        {editing ? (
+          <>
+            <div className="form-grid">
+              {field("name", "Full name")}
+              {field("email", "Email", { type: "email" })}
+              {field("phone", "Phone")}
+              {field("department", "Department")}
+              {field("designation", "Designation")}
+              <label className="field checkbox switch-field">
+                <input type="checkbox" role="switch" className="switch" checked={!!form.active} disabled={self} onChange={(e) => setForm({ ...form, active: e.target.checked })} />
+                <span>Active</span>
+              </label>
+            </div>
+            <footer className="iam-bar">
+              <Button secondary onClick={() => setEditing(false)}>Cancel</Button>
+              <Button loading={busy === "details"} onClick={saveDetails}>Save changes</Button>
+            </footer>
+          </>
+        ) : (
+          <dl className="iam-summary">
+            {summary.map(([k, v]) => (
+              <div key={k}>
+                <dt>{k}</dt>
+                <dd>{v || "—"}</dd>
+              </div>
+            ))}
+            <div>
+              <dt>Status</dt>
+              <dd><StatusDot on={user.active} /></dd>
+            </div>
+            <div>
+              <dt>Roles held today</dt>
+              <dd>{held.length ? held.join(", ") : "—"}</dd>
+            </div>
+          </dl>
+        )}
+      </Panel>
+
+      <Tabs
+        items={[["permissions", `Permissions (${user.roles.length})`], ["authorizations", "Authorizations"], ["security", "Security credentials"]]}
+        active={tab}
+        onSelect={setTab}
+      />
+
+      {tab === "permissions" && (
+        <Panel
+          title="Roles"
+          action={
+            !locked && !self && unused.length > 0 && (
+              <select
+                aria-label="Add roles"
+                value=""
+                onChange={(e) => e.target.value && setDraft((d) => [...d, { roleId: e.target.value, validFrom: today(), validTo: FOREVER }])}
+              >
+                <option value="">Add roles…</option>
+                {unused.map((r) => (
+                  <option key={r.roleId} value={r.roleId}>
+                    {r.roleId} · {r.description}
+                  </option>
+                ))}
+              </select>
+            )
+          }
+        >
+          {self && <p className="panel-note">You cannot change your own roles. Ask another administrator.</p>}
+          <table className="plain-table iam-table">
+            <thead>
+              <tr>
+                <th>Role</th>
+                <th>Description</th>
+                <th>Valid from</th>
+                <th>Valid to</th>
+                <th>State</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {draft.map((a, i) => (
+                <tr key={a.roleId}>
+                  <td><b>{a.roleId}</b></td>
+                  <td>{roleOf(a.roleId)?.description || "—"}</td>
+                  <td><input type="date" value={a.validFrom} onChange={(e) => setDate(i, "validFrom", e.target.value)} disabled={locked || self} /></td>
+                  <td><input type="date" value={a.validTo} onChange={(e) => setDate(i, "validTo", e.target.value)} disabled={locked || self} /></td>
+                  <td><span className={"iam-state " + assignmentState(a).toLowerCase()}>{assignmentState(a)}</span></td>
+                  <td>
+                    {!locked && !self && (
+                      <Button small secondary danger onClick={() => setDraft((d) => d.filter((_, j) => j !== i))}>Remove</Button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+              {!draft.length && (
+                <tr>
+                  <td colSpan={6} className="muted">No roles. This user can sign in but can do nothing.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+          {dirty && (
+            <footer className="iam-bar">
+              <Button secondary onClick={() => setDraft(user.roles)}>Discard</Button>
+              <Button loading={busy === "roles"} onClick={saveRoles}>Save changes</Button>
+            </footer>
+          )}
+        </Panel>
+      )}
+
+      {tab === "authorizations" && (
+        <Panel title={`Effective authorizations${everything ? "" : ` (${grants.size})`}`}>
+          {!rolesKnown ? (
+            <p className="muted">You have no authorization to display roles, so what they add up to is not shown.</p>
+          ) : everything ? (
+            <p className="panel-note">This user holds every authorization (superuser).</p>
+          ) : !grants.size ? (
+            <p className="muted">The roles held today give no authorization.</p>
+          ) : (
+            <table className="plain-table iam-table">
+              <thead>
+                <tr>
+                  <th>Area</th>
+                  <th>Activities</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...byArea].map(([area, acts]) => (
+                  <tr key={area}>
+                    <td><b>{AREAS[area] || area}</b></td>
+                    <td className="iam-chips">
+                      {acts.includes("*") ? <span>All activities</span> : acts.map((a) => <span key={a}>{ACTIVITIES[a] || a}</span>)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Panel>
+      )}
+
+      {tab === "security" && (
+        <Panel title="Security credentials">
+          <dl className="iam-summary">
+            <div>
+              <dt>Sign-in</dt>
+              <dd><StatusDot on={user.active} /></dd>
+            </div>
+            <div>
+              <dt>Password</dt>
+              <dd>Set by an administrator; LAS does not record when it was last changed.</dd>
+            </div>
+          </dl>
+          {!locked ? (
+            <div className="iam-reset">
+              <label className="field">
+                <span>New password</span>
+                <input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              </label>
+              <Button loading={busy === "password"} disabled={!password} onClick={resetPassword}>Reset password</Button>
+            </div>
+          ) : (
+            <p className="muted">You cannot reset this user's password.</p>
+          )}
+        </Panel>
+      )}
+    </div>
+  );
+}
+
 function UsersTab({ can, me }) {
   const [users, setUsers] = useState(null);
   const [roles, setRoles] = useState([]);
-  const [open, setOpen] = useState(null); // a user, or "new"
+  const [open, setOpen] = useState(null); // "new", while the New user dialog is open
+  const [view, setView] = useState(null); // the user id whose page is open
+  const [picked, setPicked] = useState([]);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const reload = () =>
-    Promise.all([
-      loadUsers(),
-      can("roleDisplay") ? loadRoles() : Promise.resolve([]),
-    ])
+    Promise.all([loadUsers(), can("roleDisplay") ? loadRoles() : Promise.resolve([])])
       .then(([u, r]) => (setUsers(u), setRoles(r)))
       .catch((e) => setError(e.message));
   useEffect(() => void reload(), []);
   const editable = can("userMaintain");
 
-  async function deactivate(u) {
+  const current = view && users?.find((u) => u.userId === view);
+  if (current)
+    return (
+      <UserPage
+        user={current}
+        roles={roles}
+        rolesKnown={can("roleDisplay")}
+        editable={editable}
+        self={current.userId === me}
+        onBack={() => setView(null)}
+        onChanged={() => reload()}
+      />
+    );
+
+  const doable = (users || []).filter((u) => picked.includes(u.userId) && canDeactivate(u, me));
+  async function deactivatePicked() {
+    setBusy(true);
     setError("");
+    setOk("");
+    const done = [];
     try {
-      await deactivateUser(u.userId);
-      setOk(`${u.userId} is deactivated.`);
-      reload();
+      for (const u of doable) {
+        await deactivateUser(u.userId);
+        done.push(u.userId);
+      }
+      setOk(`${done.join(", ")} ${done.length === 1 ? "is" : "are"} deactivated.`);
     } catch (e) {
       setError(e.message);
+    } finally {
+      setBusy(false);
+      setPicked([]);
+      reload();
     }
   }
-  const rows = (users || []).map((u) => ({
-    ...u,
-    held:
-      u.roles
-        .filter(validNow)
-        .map((a) => a.roleId)
-        .join(", ") || "—",
-    status: u.active ? "Active" : "Inactive",
-  }));
+  const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const rows = (users || []).map((u) => {
+    const held = u.roles.filter(validNow).map((a) => a.roleId);
+    return { ...u, held: held.join(", ") || "—", roleCount: held.length, status: u.active ? "Active" : "Inactive" };
+  });
   return (
     <Panel
-      title="Users"
+      title={`Users${users ? ` (${users.length})` : ""}`}
       action={
         editable && (
-          <Button small onClick={() => setOpen("new")}>
-            New user
-          </Button>
+          <div className="iam-actions">
+            <Button small secondary danger disabled={!doable.length} loading={busy} onClick={deactivatePicked}>
+              Deactivate{doable.length ? ` (${doable.length})` : ""}
+            </Button>
+            <Button small onClick={() => setOpen("new")}>New user</Button>
+          </div>
         )
       }
     >
+      <p className="iam-lede">A LAS user is a person who can sign in. Roles decide what they can do.</p>
       <Note error={error} ok={ok} />
       {users === null ? (
         <p className="muted">Loading users from SAP…</p>
@@ -309,48 +622,45 @@ function UsersTab({ can, me }) {
         <Table
           name="LAS users"
           rows={rows}
-          onRow={(r) => setOpen(r)}
+          onRow={(r) => setView(r.userId)}
           cols={[
-            { key: "userId", label: "User id" },
-            { key: "name", label: "Name" },
-            { key: "department", label: "Department" },
-            { key: "held", label: "Roles held today" },
-            { key: "status", label: "Status" },
             ...(editable
               ? [
                   {
-                    key: "act",
+                    key: "pick",
                     label: "",
-                    render: (r) =>
-                      r.active && r.userId !== me && r.userId !== "system" ? (
-                        <Button
-                          small
-                          secondary
-                          danger
-                          onClick={(e) => (e.stopPropagation(), deactivate(r))}
-                        >
-                          Deactivate
-                        </Button>
-                      ) : null,
+                    keep: true,
+                    render: (r) => (
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${r.userId}`}
+                        checked={picked.includes(r.userId)}
+                        disabled={!canDeactivate(r, me)}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={() => toggle(r.userId)}
+                      />
+                    ),
                   },
                 ]
               : []),
+            { key: "userId", label: "User name", link: true },
+            { key: "name", label: "Name" },
+            { key: "department", label: "Department" },
+            { key: "held", label: "Roles held today" },
+            { key: "roleCount", label: "Roles" },
+            { key: "status", label: "Status", render: (r) => <StatusDot on={r.active} /> },
           ]}
         />
       )}
       {open && (
         <UserDialog
-          user={open === "new" ? EMPTY_USER : open}
-          isNew={open === "new"}
+          user={EMPTY_USER}
+          isNew
           roles={roles}
-          editable={editable && open?.userId !== "system"}
-          self={open !== "new" && open.userId === me}
+          editable={editable}
+          self={false}
           onClose={() => setOpen(null)}
-          onSaved={(u) => (
-            setOpen(null),
-            setOk(`${u.userId} is saved. Changes apply at their next sign-in.`),
-            reload()
-          )}
+          onSaved={(u) => (setOpen(null), setOk(`${u.userId} is created. They can sign in now.`), reload())}
         />
       )}
     </Panel>
@@ -358,6 +668,19 @@ function UsersTab({ can, me }) {
 }
 
 /* ---------- Roles ---------- */
+
+/* The role dialog groups the areas like the sidebar's sections; an area left out lands in "Other". */
+const AREA_GROUPS = [
+  ["Origination", ["customer", "customerRequest", "onboarding", "proposal", "agreement", "collateral", "limit", "mandate"]],
+  ["Servicing", ["drawdown", "receipt", "prepayment", "refund", "sale", "closure", "invoice", "margin"]],
+  ["Monitoring and operations", ["monitoring", "payment", "operations"]],
+  ["Administration", ["masterData", "settings", "tableLayout", "reports", "userAdmin", "roleAdmin", "audit", "session"]],
+];
+/* The area × activity pairs LAS checks somewhere; the others show a dash (unless the role already holds one). */
+const USED_GRANTS = new Set(Object.values(COMMANDS).map(([area, activity]) => `${area}:${activity}`));
+
+/* Activities that are not shown in the role table. Grants for them are kept on the role and saved unchanged. */
+const HIDDEN_ACTIVITIES = new Set(["post", "run", "reveal", "maintain", "export", "login"]);
 
 function RoleDialog({
   role,
@@ -381,13 +704,25 @@ function RoleDialog({
   const [error, setError] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
   const grants = useMemo(() => new Set(form.grants), [form.grants]);
-  const toggleGrant = (g) =>
+  // Columns: the activities the role already holds, plus any the user turns on in this dialog. A new role
+  // (or a superuser) starts with every column, so nothing is hidden before it has a grant.
+  const [shownCols, setShownCols] = useState(() => {
+    const held = role?.grants || [];
+    const everyColumn = Object.keys(catalog.activities).filter((id) => !HIDDEN_ACTIVITIES.has(id));
+    if (isNew || held.includes("*:*")) return new Set(everyColumn);
+    return new Set(held.map((g) => g.split(":")[1]));
+  });
+  const showActivities = (ids) =>
+    setShownCols((s) => (ids.every((id) => s.has(id)) ? s : new Set([...s, ...ids])));
+  const toggleGrant = (g) => {
+    if (!grants.has(g)) showActivities([g.split(":")[1]]);
     setForm((f) => ({
       ...f,
       grants: grants.has(g)
         ? f.grants.filter((x) => x !== g)
         : [...f.grants, g],
     }));
+  };
   const toggleChild = (c) =>
     setForm((f) => ({
       ...f,
@@ -396,7 +731,35 @@ function RoleDialog({
         : [...f.children, c],
     }));
   const areas = Object.entries(catalog.areas);
-  const activities = Object.entries(catalog.activities);
+  const allActivities = Object.entries(catalog.activities);
+  const sendableIds = allActivities.map(([id]) => id).filter((id) => !HIDDEN_ACTIVITIES.has(id));
+  const activities = allActivities.filter(([id]) => shownCols.has(id) && !HIDDEN_ACTIVITIES.has(id));
+  // A cell is a box when LAS uses it, or the role already holds it (so it never disappears when unticked).
+  const initial = useMemo(() => new Set(role?.grants || []), [role]);
+  const applicable = (area, activity) => USED_GRANTS.has(`${area}:${activity}`) || initial.has(`${area}:${activity}`);
+  const grouped = useMemo(() => {
+    const known = Object.keys(catalog.areas);
+    const placed = new Set();
+    // An area with a dash in every column has nothing to grant, so it is left out of the table.
+    const hasCell = (id) => sendableIds.some((activity) => applicable(id, activity));
+    const out = AREA_GROUPS.map(([label, ids]) => {
+      const list = ids.filter((id) => known.includes(id) && hasCell(id));
+      list.forEach((id) => placed.add(id));
+      return [label, list];
+    });
+    const rest = known.filter((id) => !placed.has(id) && hasCell(id));
+    if (rest.length) out.push(["Other", rest]);
+    return out.filter(([, list]) => list.length);
+  }, [catalog, initial]);
+  const setMany = (cells, on) => {
+    if (on) showActivities(cells.map((g) => g.split(":")[1]));
+    setForm((f) => {
+      const keep = f.grants.filter((g) => !cells.includes(g));
+      return { ...f, grants: on ? [...keep, ...cells] : keep };
+    });
+  };
+  const allCells = sendableIds.flatMap((activity) => areas.filter(([area]) => applicable(area, activity)).map(([area]) => `${area}:${activity}`));
+  const allOn = allCells.length > 0 && allCells.every((g) => grants.has(g));
 
   async function save() {
     setBusy(true);
@@ -412,6 +775,7 @@ function RoleDialog({
   return (
     <Modal
       title={isNew ? "New role" : `Manage Role : ${role.roleId}`}
+      subtitle="Users & roles — Roles & authorization"
       onClose={onClose}
       wide
       band={false}
@@ -510,11 +874,19 @@ function RoleDialog({
         </>
       ) : (
         <>
-          <h4 className="section-label role-section">Authorizations</h4>
           {grants.has("*:*") && (
             <p className="panel-note role-section">
               This role holds every authorization (superuser).
             </p>
+          )}
+          {editable && (
+            <label className="role-all">
+              <input type="checkbox" checked={allOn} onChange={() => setMany(allCells, !allOn)} />
+              <span>
+                <b>Select every authorization</b>
+                <small>Ticks every box in the grid below.</small>
+              </span>
+            </label>
           )}
           <div className="table-scroll">
             <table className="plain-table grant-grid">
@@ -529,26 +901,54 @@ function RoleDialog({
                 </tr>
               </thead>
               <tbody>
-                {areas.map(([area, label]) => (
-                  <tr key={area}>
-                    <th scope="row" title={area}>
-                      {label}
-                    </th>
-                    {activities.map(([activity, aLabel]) => {
-                      const g = `${area}:${activity}`;
-                      return (
-                        <td key={activity}>
-                          <input
-                            type="checkbox"
-                            aria-label={`${label}: ${aLabel}`}
-                            checked={grants.has(g)}
-                            onChange={() => toggleGrant(g)}
-                            disabled={!editable}
-                          />
-                        </td>
-                      );
-                    })}
-                  </tr>
+                {grouped.map(([groupLabel, ids]) => (
+                  <React.Fragment key={groupLabel}>
+                    <tr className="grant-group">
+                      <th scope="row">{groupLabel}</th>
+                      {activities.map(([activity, aLabel]) => {
+                        const cells = ids.filter((a) => applicable(a, activity)).map((a) => `${a}:${activity}`);
+                        if (!cells.length) return <td key={activity} />;
+                        return (
+                          <td key={activity}>
+                            <input
+                              type="checkbox"
+                              aria-label={`${groupLabel}: all ${aLabel}`}
+                              checked={cells.every((g) => grants.has(g))}
+                              onChange={() => setMany(cells, !cells.every((g) => grants.has(g)))}
+                              disabled={!editable}
+                            />
+                          </td>
+                        );
+                      })}
+                    </tr>
+                    {ids.map((area) => (
+                      <tr key={area}>
+                        <th scope="row" title={area}>
+                          {catalog.areas[area]}
+                        </th>
+                        {activities.map(([activity, aLabel]) => {
+                          const g = `${area}:${activity}`;
+                          if (!applicable(area, activity))
+                            return (
+                              <td key={activity} className="grant-none" aria-hidden="true">
+                                —
+                              </td>
+                            );
+                          return (
+                            <td key={activity}>
+                              <input
+                                type="checkbox"
+                                aria-label={`${catalog.areas[area]}: ${aLabel}`}
+                                checked={grants.has(g)}
+                                onChange={() => toggleGrant(g)}
+                                disabled={!editable}
+                              />
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </React.Fragment>
                 ))}
               </tbody>
             </table>
@@ -556,13 +956,19 @@ function RoleDialog({
         </>
       )}
       <Note error={error} />
+      {!form.composite && (
+        <p className="role-foot-note">
+          Display shows a page and its data. Each other activity is a separate authorization and appears only where LAS
+          uses it; a dash means it does not apply. A change takes effect at the user's next sign-in.
+        </p>
+      )}
       <footer className="modal-foot">
         <Button secondary onClick={onClose}>
-          Close
+          Cancel
         </Button>
         {editable && (
           <Button loading={busy} onClick={save}>
-            {busy ? "Saving…" : "Save"}
+            {busy ? "Saving…" : isNew ? "Add role" : "Save role"}
           </Button>
         )}
       </footer>

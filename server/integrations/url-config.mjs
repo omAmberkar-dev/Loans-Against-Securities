@@ -69,6 +69,7 @@ export const urlRowFromSap = (r) => ({
   timeoutMs: Number(r.timeout_ms) > 0 ? Number(r.timeout_ms) : 0,
   active: r.active === true,
   description: text(r.descr),
+  table: text(r.table),
 });
 
 /* The row of a group and key, or null. */
@@ -124,7 +125,7 @@ export const urlConfigStatus = () => ({
   attempts: retry.attempts,
   retryInSeconds: retry.nextAt ? Math.max(0, Math.ceil((retry.nextAt - Date.now()) / 1000)) : 0,
   count: state.rows.size,
-  rows: [...state.rows.values()].map(({ group, key, url, sapClient, tlsVerify, timeoutMs, description }) => ({ group, key, url, sapClient, tlsVerify, timeoutMs, description })),
+  rows: [...state.rows.values()].map(({ group, key, url, sapClient, tlsVerify, timeoutMs, description, table }) => ({ group, key, url, sapClient, tlsVerify, timeoutMs, description, table })),
 });
 
 /* Tests only: back to "never turned on". */

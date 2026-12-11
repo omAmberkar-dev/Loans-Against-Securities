@@ -1014,3 +1014,144 @@
     flex-wrap: wrap;
   }
 }
+
+/* URL settings: an overview of the read from SAP, then one section per SAP address table. */
+.url-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px 20px;
+  margin: 8px 0 14px;
+}
+.url-detail {
+  display: grid;
+  gap: 2px;
+}
+.url-disclaimer {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--warning-border, #e0b34a);
+  border-radius: var(--radius-md);
+  background: var(--warning-soft, #fff8e6);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+.url-table td input {
+  width: 100%;
+  min-width: 320px;
+}
+
+/* URL settings sub-pages: a tab bar above one page at a time. */
+.url-subnav {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+.url-subnav-tab {
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-secondary);
+  font-weight: 600;
+  cursor: pointer;
+}
+.url-subnav-tab.active {
+  border-bottom-color: var(--primary-blue);
+  color: var(--primary-blue);
+}
+
+/* Settings sub-pages: the same tab bar as URL settings, one group of panels shown at a time. */
+.settings-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+.settings-subnav-tab {
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-secondary);
+  font-weight: 600;
+  cursor: pointer;
+}
+.settings-subnav-tab.active {
+  border-bottom-color: var(--primary-blue);
+  color: var(--primary-blue);
+}
+
+/* Responsive polish for Settings & integrations and the URL tables. Sizes follow the page's own width, not the screen. */
+.settings-page,
+.url-page {
+  padding-inline: var(--space-1);
+}
+.settings-subnav,
+.url-subnav {
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+  padding-bottom: 1px;
+}
+.settings-subnav::-webkit-scrollbar,
+.url-subnav::-webkit-scrollbar {
+  display: none;
+}
+.settings-subnav-tab,
+.url-subnav-tab {
+  min-height: 40px;
+  padding-inline: var(--space-3);
+  flex: 0 0 auto;
+}
+.url-page .panel {
+  margin-bottom: var(--space-4);
+}
+.url-page .panel-head {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.url-details {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: var(--space-3) var(--space-5);
+}
+.url-disclaimer {
+  line-height: 1.5;
+}
+.url-table td input {
+  min-width: min(100%, 240px);
+  min-height: 36px;
+  padding-inline: var(--space-2);
+  box-sizing: border-box;
+}
+.url-table td,
+.url-table th {
+  padding-block: var(--space-2);
+  vertical-align: middle;
+}
+.url-table td:last-child {
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .url-table td:nth-child(4) {
+    display: none;
+  }
+  .url-table td input {
+    min-width: 200px;
+  }
+}
+
+/* Content placed straight in a URL card gets the card's side padding, as paragraphs do. */
+.url-page .panel > .url-details,
+.url-page .panel > .url-disclaimer,
+.url-page .panel > .table-scroll {
+  margin-left: var(--space-6);
+  margin-right: var(--space-6);
+}
+.url-page .panel > .url-disclaimer {
+  margin-bottom: var(--space-6);
+}
+.url-page .panel > .table-scroll {
+  margin-bottom: var(--space-4);
+}

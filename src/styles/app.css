@@ -453,3 +453,52 @@
     font-size: 13px;
   }
 }
+
+/* Smooth auto-collapse (human, 2026-12-11): the folded rail keeps its place and the expanded sidebar floats over the
+   page, so the page never reflows. Every move uses one curve and one length, so icons glide instead of jumping. */
+@media (min-width: 751px) {
+  .sidebar {
+    transition: width 0.25s var(--nav-ease), padding 0.25s var(--nav-ease);
+  }
+  .sidebar nav button,
+  .sidebar nav .nav-section-items button {
+    transition: width 0.25s var(--nav-ease), margin 0.25s var(--nav-ease), padding 0.25s var(--nav-ease),
+      background-color 0.2s linear, border-radius 0.25s var(--nav-ease), box-shadow 0.2s linear;
+  }
+  /* A short wait before a hover opens the rail, so passing over it does not open it. */
+  .nav-collapsed .sidebar:hover,
+  .nav-collapsed .sidebar:has(:focus-visible) {
+    transition-delay: 0.1s;
+  }
+  .nav-collapsed .sidebar nav button > span,
+  .nav-collapsed .sidebar .nav-group > span {
+    transition: opacity 0.18s var(--nav-ease) 0.06s;
+  }
+  /* Auto-collapse only: the rail's space is reserved in the page, and the sidebar floats over it. */
+  .nav-collapsed:not(.nav-rail-locked) .app-body {
+    position: relative;
+  }
+  .nav-collapsed:not(.nav-rail-locked) .app-body::before {
+    content: "";
+    flex: 0 0 var(--sidebar-rail);
+  }
+  .nav-collapsed:not(.nav-rail-locked) .sidebar {
+    position: fixed;
+    top: var(--topbar-height);
+    bottom: 0;
+    left: 0;
+    z-index: 30;
+    align-self: auto;
+  }
+  .nav-collapsed:not(.nav-rail-locked) .sidebar:hover,
+  .nav-collapsed:not(.nav-rail-locked) .sidebar:has(:focus-visible) {
+    box-shadow: var(--shadow-md);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar,
+  .sidebar * {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
+}

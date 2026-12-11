@@ -1,8 +1,10 @@
+import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
 import { sapConnection } from "../integrations/sap/connection.mjs";
 import { connectionMode, loadServices, sapLoginRefused } from "../integrations/sap/client.mjs";
 import { urlConfigStatus } from "../integrations/url-config.mjs";
 import { reloadUrlConfig } from "../integrations/sap/url-master.mjs";
+import { saveAddress } from "../integrations/sap/url-address-save.mjs";
 import { DomainError, can } from "../services/index.mjs";
 
 const registryState = () => {
@@ -41,6 +43,12 @@ export async function sapConnectionStatus({ res }) {
 /* GET /api/sap/url-config: where the addresses come from and what was read (no secret is in the table). */
 export function urlConfigGet({ res }) {
   return sendJson(res, 200, urlConfigStatus());
+}
+/* POST /api/sap/url-config/save: an admin changes one address in SAP (only the address; the company and API name stay). */
+export async function urlConfigSave({ req, res, user }) {
+  if (!can(user, "settingsSave")) throw new DomainError("Only an admin can change an address.", 403);
+  const b = (await readJsonBody(req)) || {};
+  return sendJson(res, 200, await saveAddress(b, user.username));
 }
 /* POST /api/sap/url-config/reload: Reload addresses. An admin only (settings:maintain, like Settings). */
 export async function urlConfigReload({ res, user }) {

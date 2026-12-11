@@ -105,9 +105,68 @@ function Kpi({ label, value, tone = "", onClick, opens }) {
 /* The cards drift left in one unbroken loop (the row is there twice, the copy hidden from the keyboard and screen
    readers); it stops while the pointer or the keyboard is on it. With reduced motion it stands still and the
    row is scrolled by hand. */
+/* The KPI row drifts on its own, pauses under the pointer, and can be dragged (mouse or touch) to any card.
+ * The row holds two copies of the cards; when the drift passes one copy it jumps back by one copy's width, so the
+ * loop has no visible seam. A drag that moves the row does not also count as a click on a card. */
 function KpiCarousel({ children }) {
+  const ref = useRef(null);
+  const drag = useRef({ on: false, x: 0, left: 0, moved: false });
+  const paused = useRef(false);
+  const [dragging, setDragging] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
+    let frame;
+    const step = () => {
+      if (!paused.current && !drag.current.on) {
+        el.scrollLeft += 0.6;
+        const half = el.scrollWidth / 2;
+        if (el.scrollLeft >= half) el.scrollLeft -= half;
+      }
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  const down = (e) => {
+    const el = ref.current;
+    drag.current = { on: true, x: e.clientX, left: el.scrollLeft, moved: false };
+    setDragging(true);
+  };
+  const move = (e) => {
+    const d = drag.current;
+    if (!d.on) return;
+    const dx = e.clientX - d.x;
+    if (Math.abs(dx) > 4) d.moved = true;
+    ref.current.scrollLeft = d.left - dx;
+  };
+  const up = () => {
+    drag.current.on = false;
+    setDragging(false);
+  };
+  // After a drag, the click that ends it is swallowed so the card does not open its page.
+  const click = (e) => {
+    if (drag.current.moved) {
+      e.preventDefault();
+      e.stopPropagation();
+      drag.current.moved = false;
+    }
+  };
   return (
-    <div className="op-carousel">
+    <div
+      ref={ref}
+      className={"op-carousel" + (dragging ? " dragging" : "")}
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={up}
+      onPointerCancel={up}
+      onPointerLeave={up}
+      onMouseEnter={() => (paused.current = true)}
+      onMouseLeave={() => (paused.current = false)}
+      onFocus={() => (paused.current = true)}
+      onBlur={() => (paused.current = false)}
+      onClickCapture={click}
+    >
       <div className="op-kpis">
         <div className="op-kpi-set">{children}</div>
         <div className="op-kpi-set" aria-hidden="true" inert>

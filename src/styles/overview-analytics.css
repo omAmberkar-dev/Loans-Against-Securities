@@ -648,7 +648,21 @@
 /* The KPI row: same-size cards in an unbroken drift, the figure bottom right */
 .op-carousel {
   margin-bottom: var(--space-4);
-  overflow: hidden;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  cursor: grab;
+  user-select: none;
+  touch-action: pan-y;
+}
+.op-carousel::-webkit-scrollbar {
+  display: none;
+}
+.op-carousel.dragging {
+  cursor: grabbing;
+}
+.op-carousel.dragging .op-kpi {
+  pointer-events: none;
 }
 .op-kpis {
   --card: 168px;
@@ -656,21 +670,11 @@
   display: flex;
   width: max-content;
   margin-bottom: 0;
-  animation: op-drift 45s linear infinite;
 }
 .op-kpi-set {
   display: flex;
   gap: var(--gap);
   padding-right: var(--gap);
-}
-.op-carousel:hover .op-kpis,
-.op-carousel:focus-within .op-kpis {
-  animation-play-state: paused;
-}
-@keyframes op-drift {
-  to {
-    transform: translateX(-50%);
-  }
 }
 .op-kpi {
   flex: 0 0 var(--card);
@@ -699,12 +703,6 @@
   line-height: 1.1;
 }
 @media (prefers-reduced-motion: reduce) {
-  .op-carousel {
-    overflow-x: auto;
-  }
-  .op-kpis {
-    animation: none;
-  }
   .op-kpi-set[aria-hidden="true"] {
     display: none;
   }

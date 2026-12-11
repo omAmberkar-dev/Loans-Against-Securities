@@ -12,11 +12,11 @@
  *   Integration readiness   2 wide    one chip per service with its status
  *   SAP product mapping     2 wide    the product table
  */
-import React, { useEffect, useState } from "react";
-import { getUrlConfig, reloadUrlConfig } from "../api/endpoints.js";
+import React, { useState } from "react";
 import { Badge } from "../components/Badge.jsx";
 import { Button } from "../components/Button.jsx";
 import { Panel } from "../components/Panel.jsx";
+import { UrlSettingsPage } from "./UrlSettingsPage.jsx";
 import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { nf } from "../forms/fields.js";
@@ -68,68 +68,18 @@ const Facts = ({ items, className = "" }) => (
   </dl>
 );
 
-/* The SAP URL master: the addresses the server calls, with a status line and a table of rows.
-   Only an admin (the settingsSave check, `admin`) sees Reload; everyone may see the status. */
-function AddressesPanel() {
-  const { admin } = useWorkspace();
-  const [cfg, setCfg] = useState(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    getUrlConfig().then(setCfg, (e) => setError(e.message || String(e)));
-  }, []);
-  const reload = async () => {
-    setBusy(true);
-    try {
-      setCfg(await reloadUrlConfig());
-      setError("");
-    } catch (e) {
-      setError(e.message || String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const shown = error || cfg?.error || "";
-  return (
-    <Panel
-      className="bento-wide"
-      title="Addresses (SAP URL master)"
-      subtitle="The addresses the LAS server calls"
-      action={
-        admin && (
-          <Button secondary small loading={busy} onClick={reload}>
-            {busy ? "Reloading…" : "Reload addresses"}
-          </Button>
-        )
-      }
-    >
-      {cfg && (
-        <p className="muted">
-          Read from SAP at {cfg.loadedAt ? new Date(cfg.loadedAt).toLocaleString() : "—"} · {cfg.count ?? 0} addresses
-        </p>
-      )}
-      {shown && (
-        <p className="error" role="alert">
-          {shown}
-        </p>
-      )}
-      {cfg?.rows?.length > 0 && (
-        <Table
-          cols={[
-            { key: "group", label: "Group" },
-            { key: "key", label: "Key" },
-            { key: "url", label: "Address" },
-            { key: "description", label: "Description" },
-          ]}
-          rows={cfg.rows}
-          name="Addresses"
-        />
-      )}
-    </Panel>
-  );
-}
+/* The Settings sub-pages: one group of panels at a time. */
+const SETTINGS_TABS = [
+  { id: "lending", label: "Lending" },
+  { id: "limits", label: "Limits & operations" },
+  { id: "sap", label: "SAP connection" },
+  { id: "integrations", label: "Integrations" },
+  { id: "urls", label: "URLs" },
+];
 
 export function SettingsPage() {
+  const [tab, setTab] = useState("lending");
+  const show = (id) => tab === id;
   const { admin, data, form } = useWorkspace();
   const s = data.settings;
   /* The last band is a catch-all with a nominal ceiling, so it reads as "above the
@@ -141,8 +91,23 @@ export function SettingsPage() {
   );
   return (
     <div className="settings-page">
+      <nav className="settings-subnav" role="tablist" aria-label="Settings sections">
+        {SETTINGS_TABS.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === p.id}
+            className={"settings-subnav-tab" + (tab === p.id ? " active" : "")}
+            onClick={() => setTab(p.id)}
+          >
+            {p.label}
+          </button>
+        ))}
+      </nav>
       <div className="settings-bento">
-        <Panel
+        {show("lending") && (
+<Panel
           className="bento-wide"
           title="Lending policy"
           subtitle="Loan-to-value by security type"
@@ -249,8 +214,10 @@ export function SettingsPage() {
             ))}
           </dl>
         </Panel>
+        )}
 
-        <Panel className="bento-tall" title="Margin rules">
+{show("lending") && (
+<Panel className="bento-tall" title="Margin rules">
           <Facts
             items={[
               [
@@ -275,8 +242,10 @@ export function SettingsPage() {
             ]}
           />
         </Panel>
+        )}
 
-        <Panel className="bento-tall" title="Limits">
+{show("limits") && (
+<Panel className="bento-tall" title="Limits">
           <Facts
             items={[
               [
@@ -299,8 +268,10 @@ export function SettingsPage() {
             ]}
           />
         </Panel>
+        )}
 
-        <Panel className="bento-wide" title="Operations">
+{show("limits") && (
+<Panel className="bento-wide" title="Operations">
           <Facts
             className="across"
             items={[
@@ -319,12 +290,15 @@ export function SettingsPage() {
           />
         </Panel>
 
+        )}
+
         {/* The SAP local relay and the user's own SAP sign-in (human, 2026-11-12). */}
-        <SapConnectionPanel />
+        {show("sap") && (
+<SapConnectionPanel />
+        )}
 
-        <AddressesPanel />
-
-        <Panel
+{show("integrations") && (
+<Panel
           className="bento-wide"
           title="Integration readiness"
           subtitle="Connected banking, depository and core-ledger services"
@@ -340,8 +314,10 @@ export function SettingsPage() {
             ))}
           </ul>
         </Panel>
+        )}
 
-        <Panel
+{show("integrations") && (
+<Panel
           className="bento-wide"
           title="SAP product mapping"
           subtitle="Product and flow types mapped to the core ledger"
@@ -362,7 +338,10 @@ export function SettingsPage() {
             name="Product mappings"
           />
         </Panel>
+        )}
+
       </div>
+      {show("urls") && <UrlSettingsPage />}
     </div>
   );
 }

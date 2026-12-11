@@ -15,6 +15,8 @@ export const getSapConnection = () => request("/sap/connection");
 /* The SAP URL master (addresses the server calls): its status and rows; reloadUrlConfig re-reads SAP (admin only). */
 export const getUrlConfig = () => request("/sap/url-config");
 export const reloadUrlConfig = () => request("/sap/url-config/reload", {});
+/* An admin changes one address in SAP: { table: "urlm" | "eapi", group, key, url }. */
+export const saveUrlAddress = (body) => request("/sap/url-config/save", body);
 export const getCurrentUser = () => request("/me");
 export const signIn = (username, password) =>
   request("/login", { username, password }).then((r) => {

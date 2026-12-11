@@ -16,6 +16,7 @@ import { ModalHost } from "../modals/ModalHost.jsx";
 import { VpnStatus } from "../components/VpnStatus.jsx";
 import { Navbar } from "./Navbar.jsx";
 import { NAV } from "./navigation.js";
+import { useSidebarPrefs } from "./sidebarPrefs.js";
 import { Sidebar } from "./Sidebar.jsx";
 
 /* A small picture at the right of each page's heading (human, 2026-11-11: "add some simple
@@ -59,13 +60,14 @@ export function AppShell({ children }) {
      Onboarding Approval", without the shared description. The maker (and admin) keep the
      page's own heading. */
   const approvalsHeading = page === "customers" && checker && !maker;
+  const [prefs, setPrefs] = useSidebarPrefs();
   // The rail opens on hover or keyboard focus; mobile keeps its menu button.
   return (
     <PageHeaderContext.Provider value={setHeaderOverride}>
-    <div className="app nav-collapsed">
+    <div className={"app" + (prefs.rail === "auto" || prefs.folded ? " nav-collapsed" : "") + (prefs.rail === "manual" && prefs.folded ? " nav-rail-locked" : "")}>
       <Navbar />
       <div className="app-body">
-        <Sidebar />
+        <Sidebar prefs={prefs} setPrefs={setPrefs} />
         <div className="main">
           <main className="content">
             <div className="surface-arches" aria-hidden="true" />

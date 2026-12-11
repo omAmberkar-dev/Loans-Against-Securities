@@ -60,14 +60,17 @@ export const NAV = [
   // User and role administration (docs/ROLE-BASED-USERS.md): shown with the userAdmin or roleAdmin display grant.
   ["access", "Users & roles", UserCog, "userDisplay|roleDisplay"],
 ];
-/* The sidebar's group labels, each shown above the page it names (the reference UI's
-   Dashboard · Origination · Servicing · Administration). Labels only: no page moves. */
-export const NAV_GROUPS = {
-  overview: "Dashboard",
-  customers: "Origination",
-  loans: "Servicing",
-  masterdata: "Administration",
-};
+/* The sidebar's sections: each is a dropdown header, and its pages sit under it, aligned with it.
+   A page missing from NAV is not shown; a section with no visible page is not shown either. */
+export const SECTIONS = [
+  { label: "Dashboard", pages: ["overview", "lifecycle"] },
+  { label: "Customers & applications", pages: ["customers", "collateralmaster", "proposals", "pledging"] },
+  {
+    label: "Loans & servicing",
+    pages: ["loans", "collections", "allocations", "invoicing", "prepayment", "prepaymentapproval", "paymentmonitor", "refund", "sale"],
+  },
+  { label: "Admin & reporting", pages: ["masterdata", "limits", "accounting", "reports", "settings", "access"] },
+];
 export const DESC = {
   overview:
     "A clear view of your lending portfolio, collateral and daily operations.",

@@ -8,10 +8,11 @@ import { sapService } from "./customer.mjs";
 import { readAll } from "./security-class.mjs";
 import { EXT_API_SERVICE, EXT_API_SET, URL_MASTER_SERVICE, URL_MASTER_SET, loadUrlConfig } from "../url-config.mjs";
 
-export const readUrlMasterRows = () => readAll(sapService(URL_MASTER_SERVICE), URL_MASTER_SET, "", "URL master (ZFS_LAS_WEB_URLM)");
+export const readUrlMasterRows = async () =>
+  (await readAll(sapService(URL_MASTER_SERVICE), URL_MASTER_SET, "", "URL master (ZFS_LAS_WEB_URLM)")).map((r) => ({ ...r, table: "urlm" }));
 /* The external table names its key api_key; the loader's rows name it svc_key (the table has no sap_client, tls_verify). */
 export const readExtApiRows = async () =>
-  (await readAll(sapService(EXT_API_SERVICE), EXT_API_SET, "", "external API master (ZFS_LAS_WEB_EAPI)")).map((r) => ({ ...r, svc_key: r.api_key }));
+  (await readAll(sapService(EXT_API_SERVICE), EXT_API_SET, "", "external API master (ZFS_LAS_WEB_EAPI)")).map((r) => ({ ...r, svc_key: r.api_key, table: "eapi" }));
 
 /* Both tables, or a refusal naming the one that failed (the loader then retries, url-config.mjs). */
 export const readAddressRows = async () => [...(await readUrlMasterRows()), ...(await readExtApiRows())];
