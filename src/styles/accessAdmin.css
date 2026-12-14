@@ -106,7 +106,8 @@
 
 /* The IAM-style Users page: list with row selection, a user page with a summary and tabs. */
 .access-admin-page .iam-actions { display: flex; gap: 8px; }
-.access-admin-page .iam-lede { margin: 0 0 12px; color: var(--text-secondary); font-size: 13px; }
+/* Lined up with the card title and the search box: the same side padding as the card header (var(--space-6)). */
+.access-admin-page .iam-lede { margin: 0 var(--space-6) var(--space-3); color: var(--text-secondary); font-size: 13px; }
 .iam-status { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .iam-status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--text-tertiary, #9aa8bb); }
 .iam-status.on { color: var(--success, #1a7f4b); }
