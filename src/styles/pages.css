@@ -1187,18 +1187,36 @@
 /* My profile: details in a grid, roles in a table, then the password form. */
 .profile-page {
   display: grid;
-  gap: var(--space-4);
-  max-width: 860px;
+  gap: var(--space-5);
+  width: 100%;
+  max-width: 960px;
+  margin-inline: auto; /* the cards sit in the middle of the page */
 }
+/* Each detail is a small tile: the label above, the value below, on one even grid. */
 .profile-details {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
-  gap: var(--space-3) var(--space-5);
-  margin: var(--space-2) var(--space-6) var(--space-3);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: var(--space-3);
+  margin: var(--space-2) var(--space-6) var(--space-4);
 }
 .profile-detail {
   display: grid;
-  gap: 2px;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+.profile-detail > span {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.profile-detail > strong {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .profile-page .panel > .profile-note,
 .profile-page .panel > .table-scroll,
@@ -1207,11 +1225,131 @@
   margin-right: var(--space-6);
   margin-bottom: var(--space-4);
 }
+.profile-page .plain-table th,
+.profile-page .plain-table td {
+  padding: 10px 12px;
+  vertical-align: middle;
+}
+.profile-page .profile-note {
+  margin-top: 0;
+}
+/* Change password: current password across the card, new and repeat side by side, the message and button below. */
 .profile-password {
   display: grid;
-  gap: var(--space-3);
-  max-width: 420px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-4) var(--space-6);
+  align-items: start;
   margin: var(--space-2) var(--space-6) var(--space-5);
+}
+.profile-password .pw-current {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  max-width: 480px;
+}
+.profile-password .pw-current > .field {
+  flex: 0 1 300px;
+  min-width: 0;
+}
+/* The label above the box is a fixed 20px line with a 2px gap (22px), so the box starts at 22px. The button and
+   the message start at the same 22px and are 32px tall, the box's height: all three share one centre line. */
+.profile-password .pw-current > .field > span {
+  height: 20px;
+  line-height: 20px;
+}
+.profile-password .pw-current > .button {
+  align-self: flex-start;
+  margin-top: 22px;
+  height: 32px;
+  flex-shrink: 0;
+}
+/* The Check error: two lines of 16px, filling the same 32px as the box and button. */
+.profile-password .pw-check-msg {
+  align-self: flex-start;
+  margin-top: 22px;
+  max-width: 220px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--status-error, #b42318);
+}
+.pw-locked {
+  display: contents;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.pw-locked:disabled label {
+  opacity: 0.5;
+}
+/* New and repeat password boxes: narrower than their column, so they sit side by side without filling it. */
+.profile-password .pw-locked .field {
+  justify-self: start;
+  width: 100%;
+  max-width: 300px;
+}
+/* The rules, above the card, once a new password is typed. */
+.pw-rules-above {
+  margin-bottom: var(--space-4);
+  max-width: none;
+}
+.pw-rules {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 16px;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.pw-rules li {
+  position: relative;
+  padding-left: 22px;
+}
+.pw-rules li:not(.pw-rules-title):not(.muted)::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 5px;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--text-tertiary, #9aa8bb);
+  border-radius: 50%;
+}
+.pw-rules li.met {
+  color: var(--success, #1b7f4b);
+}
+.pw-rules li.met::before {
+  background: var(--success, #1b7f4b);
+  border-color: var(--success, #1b7f4b);
+}
+.pw-rules .pw-rules-title {
+  padding-left: 0;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.pw-rules li.muted {
+  padding-left: 0;
+  font-size: 12px;
+}
+.pw-actions {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+/* The button sits at the bottom right of the card; the messages stay on the left. */
+.pw-actions > div:last-child {
+  justify-self: end;
+}
+@media (max-width: 720px) {
+  .profile-password {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .profile-password .ok {
   color: var(--success, #1b7f4b);

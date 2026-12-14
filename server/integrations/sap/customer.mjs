@@ -330,7 +330,7 @@ export function sapCustomerService(configPath) {
   if (!service)
     throw new DomainError('SAP service "bp" is not defined in config/sap-services.json', 503);
   if (service.unavailable)
-    throw new DomainError(`SAP is not configured. ${service.unavailable}`, 503);
+    throw new DomainError(`SAP is not ready. ${service.unavailable}`, 503);
   return service;
 }
 
@@ -351,7 +351,7 @@ export function sapService(key, configPath) {
   if (!service)
     throw new DomainError(`SAP service "${key}" is not defined in config/sap-services.json`, 503);
   if (service.unavailable)
-    throw new DomainError(`SAP is not configured. ${service.unavailable}`, 503);
+    throw new DomainError(`SAP is not ready. ${service.unavailable}`, 503);
   return service;
 }
 /* A service a read can do without: undefined when config/sap-services.json does not define it. */

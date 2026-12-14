@@ -24,6 +24,10 @@ let secret = secretOf();
 /* For the tests: the secret as if the process started with `env`. */
 export const resetSessionSecret = (env = process.env) => (secret = secretOf(env));
 
+/* A session ends after this long without a request (human, 2026-12-14: sign out after 30 minutes of no action).
+   Each request issues a fresh token that runs this long again (renewSession), capped at the 8-hour limit `a`. */
+export const IDLE_MS = 30 * 60000;
+
 const signed = new Set(["v1"]);
 const b64 = (s) => Buffer.from(s).toString("base64url");
 const sign = (body) => createHmac("sha256", secret).update(body).digest("base64url");
@@ -33,10 +37,16 @@ const signedOut = new Map(); // token → expiry, for tokens signed out on this 
    {"u":username,"r":role,"n":full name,"d":designation,"rs":[role ids],"g":["area:activity"],"e":expiry}: the grants resolved at
    sign-in (services/authorizations.mjs), as SAP fills the user buffer at logon. A token from before roles were
    separate from usernames has no "r", and its role is its username; one without "g" has its old role's grants. */
-export function issueSession(username, expires, role = username, name = "", access = {}) {
-  const claims = { u: username, r: role, ...(name && { n: name }), ...(access.designation && { d: access.designation }), ...(access.roles && { rs: access.roles }), ...(access.grants && { g: access.grants }), e: expires };
+export function issueSession(username, expires, role = username, name = "", access = {}, now = Date.now()) {
+  // e: the idle limit (IDLE_MS from now, never past the absolute limit); a: the absolute limit (8 hours from sign-in).
+  const claims = { u: username, r: role, ...(name && { n: name }), ...(access.designation && { d: access.designation }), ...(access.roles && { rs: access.roles }), ...(access.grants && { g: access.grants }), e: Math.min(now + IDLE_MS, expires), a: expires };
   const body = `v1.${b64(JSON.stringify(claims))}`;
   return `${body}.${sign(body)}`;
+}
+
+/* The same session with a fresh idle limit: the token a request's answer carries (app.mjs), so an active user stays in. */
+export function renewSession(session, now = Date.now()) {
+  return issueSession(session.username, session.absolute, session.role, session.name, { designation: session.designation, roles: session.roles, grants: session.grants }, now);
 }
 
 /* The username behind an unexpired, genuine token, or undefined. */
@@ -58,11 +68,15 @@ export function findSession(token, now = Date.now()) {
     return undefined;
   }
   if (!claims || typeof claims.u !== "string" || !(Number(claims.e) > now)) return undefined;
+  // Tokens from before the idle limit have no "a": their "e" was the absolute limit.
+  const absolute = Number(claims.a) || Number(claims.e);
+  if (!(absolute > now)) return undefined;
   const role = typeof claims.r === "string" && claims.r ? claims.r : claims.u;
   const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : undefined);
   return {
     username: claims.u,
     expires: Number(claims.e),
+    absolute,
     role,
     name: typeof claims.n === "string" ? claims.n : "",
     designation: typeof claims.d === "string" ? claims.d : "",

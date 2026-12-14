@@ -252,7 +252,7 @@ test("there is no simulation: without SAP configured, an approval is refused, no
     const c = verifiedCustomerFixture(s);
     await assert.rejects(
       prepareCommand(s, APPROVER, "customerApprove", { id: c.id }, passwordlessConfig()),
-      /SAP is not configured/,
+      /SAP is not ready/,
     );
   }
 });

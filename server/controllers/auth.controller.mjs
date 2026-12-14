@@ -8,11 +8,12 @@ import { credentialsValid, LOGIN_ROLES } from "../services/auth.mjs";
 import { DomainError } from "../services/index.mjs";
 import { passwordMatches } from "../services/passwords.mjs";
 import { findUser } from "../integrations/sap/las-users.mjs";
+import { requireSapReachable } from "../integrations/sap/connection.mjs";
 import { clearFailures, isBlocked, registerFailure } from "../integrations/sap/login-lock.mjs";
 import { accessOf } from "../integrations/sap/las-roles.mjs";
 import { holds, legacyGrants } from "../services/authorizations.mjs";
 
-const SESSION_HOURS = 8;
+export const SESSION_HOURS = 8; // the absolute limit, from sign-in (the idle limit is IDLE_MS in workspace/sessions.mjs)
 /* "; Secure" when the browser came over https (human, 2026-11-12: the screens and API served from
    Azure; its front end hands this server plain http and says the scheme in x-forwarded-proto), so
    the session cookie never travels over plain http. Not locally (http://127.0.0.1), where a Secure
@@ -22,7 +23,7 @@ export const secureFlag = (req) =>
 
 /* The cookie's site rules: a frontend on another allowed origin (middleware/cors.mjs) needs
    SameSite=None; Secure for the browser to send it back; otherwise Strict as before. */
-const siteRules = (req) =>
+export const siteRules = (req) =>
   isAllowedOrigin(req.headers.origin) ? "SameSite=None; Secure" : `SameSite=Strict${secureFlag(req)}`;
 
 /* Where users come from: the SAP users table (ZFS_LAS_WEB_USR, docs/ROLE-BASED-USERS.md), or, with LAS_USERS=demo
@@ -77,6 +78,8 @@ export async function login({ req, res }, deps = {}) {
   if (!raw) throw new DomainError("Enter your user id.", 400, { field: "username" });
   if (typeof b.password !== "string" || !b.password) throw new DomainError("Enter your password.", 400, { field: "password" });
   // SAP user ids are lower case; the demo roles keep their own spelling (checkerL2).
+  // SAP's connection is checked first, so an unreachable SAP is named as VPN, SAP Bridge or relay (connection.mjs).
+  if (usersFromSap()) await (deps.requireSapReachable || requireSapReachable)();
   const user = usersFromSap() ? await sapUser(raw.toLowerCase(), b.password, deps) : demoUser(raw, b.password);
   // A signed token any instance can check, after a restart too (workspace/sessions.mjs).
   const token = issueSession(user.username, Date.now() + SESSION_HOURS * 3600000, user.role, user.name, { roles: user.roles, grants: user.grants, designation: user.designation });

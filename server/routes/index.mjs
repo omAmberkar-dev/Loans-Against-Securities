@@ -9,7 +9,7 @@
  * the backend reaches it (integrations/sap/connectors/).
  */
 import { login, logout, me } from "../controllers/auth.controller.mjs";
-import { changeMyPassword, myProfile, passwordForgot, passwordReset } from "../controllers/profile.controller.mjs";
+import { changeMyPassword, checkMyPassword, myProfile, passwordForgot, passwordReset } from "../controllers/profile.controller.mjs";
 import { ADMIN_PREFIX, adminApi } from "../controllers/admin.controller.mjs";
 import { health } from "../controllers/health.controller.mjs";
 import { getTpiTransfers } from "../controllers/tpi-transfer.controller.mjs";
@@ -88,6 +88,7 @@ export const routes = [
   // The signed-in user's own profile and password, and the forgot-password flow (profile.controller.mjs).
   { method: "GET", path: "/api/me/profile", handler: myProfile },
   { method: "POST", path: "/api/me/password", handler: changeMyPassword },
+  { method: "POST", path: "/api/me/password/check", handler: checkMyPassword },
   { method: "POST", path: "/api/password/forgot", handler: passwordForgot, public: true },
   { method: "POST", path: "/api/password/reset", handler: passwordReset, public: true },
   { method: "POST", path: "/api/logout", handler: logout },

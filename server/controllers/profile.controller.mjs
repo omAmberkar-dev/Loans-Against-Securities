@@ -49,6 +49,16 @@ export async function myProfile({ res, user }, deps = {}) {
   return sendJson(res, 200, { profile: { ...publicUser(row), roles: held } });
 }
 
+/* POST /api/me/password/check { currentPassword }: is it the user's current password? Read only, nothing is changed. */
+export async function checkMyPassword({ req, res, user }, deps = {}) {
+  needSap();
+  const b = (await readJsonBody(req)) || {};
+  const row = await (deps.findUser || findUser)(user.username);
+  if (!row) throw new DomainError("Your user was not found in SAP.", 404);
+  if (!passwordMatches(String(b.currentPassword ?? ""), row.salt, row.hash)) throw new DomainError("Your current password is not correct.", 400, { field: "currentPassword" });
+  return sendJson(res, 200, { ok: true });
+}
+
 /* POST /api/me/password */
 export async function changeMyPassword({ req, res, user }, deps = {}) {
   needSap();

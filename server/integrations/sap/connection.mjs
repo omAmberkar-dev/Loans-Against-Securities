@@ -7,6 +7,7 @@
  *   sapConnection() → { mode, reachable, cause?, reason?, configured?, checkedAt }
  */
 import { loadServices, sapConnector } from "./client.mjs";
+import { DomainError } from "../../services/errors.mjs";
 
 const CACHE_MS = 5000;
 let last = null; // { at, mode, answer }
@@ -27,4 +28,15 @@ export async function sapConnection(now = Date.now()) {
     return last.answer;
   });
   return pending;
+}
+
+/*
+ * Run when the user acts (sign-in, Reload addresses), never on page load. If SAP cannot be reached, the action
+ * stops with the connector's own reason (VPN, SAP Bridge, relay, or a timeout), not a "not configured" message.
+ * A service with no login at all (configured === false) is not blocked here: its own error says what is missing.
+ */
+export async function requireSapReachable(now = Date.now()) {
+  const answer = await sapConnection(now);
+  if (answer.reachable || answer.configured === false) return answer;
+  throw new DomainError(answer.reason || "SAP cannot be reached right now. Check the VPN and try again.", 503);
 }

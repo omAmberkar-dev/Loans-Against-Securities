@@ -1,6 +1,6 @@
 import { readJsonBody } from "../http/request.mjs";
 import { sendJson } from "../http/response.mjs";
-import { sapConnection } from "../integrations/sap/connection.mjs";
+import { requireSapReachable, sapConnection } from "../integrations/sap/connection.mjs";
 import { connectionMode, loadServices, sapLoginRefused } from "../integrations/sap/client.mjs";
 import { urlConfigStatus } from "../integrations/url-config.mjs";
 import { reloadUrlConfig } from "../integrations/sap/url-master.mjs";
@@ -53,5 +53,7 @@ export async function urlConfigSave({ req, res, user }) {
 /* POST /api/sap/url-config/reload: Reload addresses. An admin only (settings:maintain, like Settings). */
 export async function urlConfigReload({ res, user }) {
   if (!can(user, "settingsSave")) throw new DomainError("Only an admin can reload the addresses.", 403);
+  // Checked first: an unreachable SAP is named as VPN, SAP Bridge or relay, not as a missing address.
+  await requireSapReachable();
   return sendJson(res, 200, await reloadUrlConfig());
 }

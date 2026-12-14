@@ -133,13 +133,14 @@ function ThemeSwitch({ theme, setTheme }) {
   );
 }
 
-export function LoginPage({ onLogin, theme = "light", setTheme }) {
+export function LoginPage({ onLogin, theme = "light", setTheme, notice = "" }) {
   const [username, setUsername] = useState("maker"),
     [password, setPassword] = useState(""),
     [show, setShow] = useState(false),
     [forgot, setForgot] = useState(false),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
+    // Why the user is here again, when the session ended (idle for 30 minutes, or the 8-hour limit).
+    [error, setError] = useState(notice),
     // The field the error is about: username, password or captcha.
     [bad, setBad] = useState("");
   const [captcha, setCaptcha] = useState(newCaptcha),

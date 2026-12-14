@@ -10,7 +10,9 @@
  * GET /bridge/status answers before sign-in (the chip polls it); in another mode it is a 404, so the chip hides.
  */
 import { sendJson } from "./http/response.mjs";
-import { requireUser } from "./middleware/auth.mjs";
+import { SESSION_COOKIE, SESSION_TOKEN_HEADER, requireUser } from "./middleware/auth.mjs";
+import { SESSION_HOURS, siteRules } from "./controllers/auth.controller.mjs";
+import { renewSession } from "./workspace/sessions.mjs";
 import { requireIntegrationKey, requirePortalKey } from "./middleware/portal-key.mjs";
 import { applyCors } from "./middleware/cors.mjs";
 import { ACCESS_CHANGED_HEADER, withCurrentAccess } from "./middleware/access.mjs";
@@ -60,6 +62,13 @@ async function handle(req, res) {
     const tokenUser = requireUser(req);
     if (!match) throw new DomainError("API route not found.", 404);
     // The user's roles as SAP holds them now (middleware/access.mjs). /api/me and sign-out do their own.
+    // A signed-in call renews the idle limit: the answer carries a fresh token (header and cookie), so 30 minutes
+    // without a call ends the session (workspace/sessions.mjs). Sign-out is not an activity: it ends the session.
+    if (route !== "/api/logout") {
+      const renewed = renewSession(tokenUser);
+      res.setHeader(SESSION_TOKEN_HEADER, renewed);
+      res.setHeader("Set-Cookie", `${SESSION_COOKIE}=${renewed}; HttpOnly; ${siteRules(req)}; Path=/; Max-Age=${SESSION_HOURS * 3600}`);
+    }
     const user = route === "/api/me" || route === "/api/logout" ? tokenUser : await withCurrentAccess(tokenUser);
     if (user.accessChanged) res.setHeader(ACCESS_CHANGED_HEADER, "1");
     const done = await match.handler({ req, res, url, user });

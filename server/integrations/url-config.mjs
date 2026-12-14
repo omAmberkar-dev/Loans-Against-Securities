@@ -77,9 +77,9 @@ export const urlRow = (group, key) => state.rows.get(keyOf(group, key)) || null;
 
 /* Why an address is not there, for the user and the log. */
 export const missingUrlMessage = (group, key) =>
-  `No address for ${text(group).toUpperCase()} ${text(key)} in SAP's URL master (${URL_MASTER_TABLE})` +
-  (state.error ? `: the table could not be read (${state.error})` : "") +
-  ". Add the row in SAP, then use Reload addresses.";
+  state.error
+    ? `The address of ${text(group).toUpperCase()} ${text(key)} is not loaded yet: SAP's URL master (${URL_MASTER_TABLE}) could not be read. ${state.error} Use Reload addresses once SAP is reachable.`
+    : `No address for ${text(group).toUpperCase()} ${text(key)} in SAP's URL master (${URL_MASTER_TABLE}). Add the row in SAP, then use Reload addresses.`;
 
 /* The address of a group and key: from its row, else refused (503) naming the key. */
 export function urlOf(group, key) {

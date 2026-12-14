@@ -11,7 +11,12 @@ import {
   runCommand,
   signOut as endSession,
 } from "./api/endpoints.js";
-import { ACCESS_CHANGED_EVENT } from "./api/client.js";
+import { ACCESS_CHANGED_EVENT, SESSION_ENDED_EVENT, keepSessionToken } from "./api/client.js";
+
+/* No activity for this long ends the session (the server ends it on the same limit: workspace/sessions.mjs). */
+const IDLE_MS = 30 * 60000;
+const ENDED_NOTE = "Your session has ended. Sign in again to continue.";
+const IDLE_NOTE = "You were signed out after 30 minutes without activity. Sign in again to continue.";
 import { Splash } from "./components/Splash.jsx";
 import { MissingDetailsDialog } from "./pages/customers/MissingDetailsDialog.jsx";
 import { MISSING_CODE } from "../server/services/customer-readiness-rules.mjs";
@@ -108,6 +113,7 @@ const route = () => routeOf(location.hash.slice(1));
 export function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [user, setUser] = useState(null),
+    [endNote, setEndNote] = useState(""),
     [checking, setChecking] = useState(true),
     [data, setData] = useState(null),
     [page, setPage] = useState(() => route().page),
@@ -151,11 +157,19 @@ export function App() {
         .then((r) => setUser((u) => (u && !sameGrants(u, r.user) ? r.user : u)))
         .catch(() => {});
     window.addEventListener(ACCESS_CHANGED_EVENT, accessChanged);
+    /* The server refused a signed-in call: the session has ended, so the sign-in page comes back. */
+    const ended = () => {
+      setEndNote(ENDED_NOTE);
+      setUser(null);
+      setData(null);
+    };
+    window.addEventListener(SESSION_ENDED_EVENT, ended);
     window.addEventListener("focus", resync);
     document.addEventListener("visibilitychange", resync);
     return () => {
       window.removeEventListener("hashchange", hash);
       window.removeEventListener(ACCESS_CHANGED_EVENT, accessChanged);
+      window.removeEventListener(SESSION_ENDED_EVENT, ended);
       window.removeEventListener("focus", resync);
       document.removeEventListener("visibilitychange", resync);
     };
@@ -265,8 +279,36 @@ export function App() {
     }
   }
   const run = (a, p) => act(a, p, false).catch(() => {});
+  /* Idle: the screen's own clock. The token is dropped first, so the sign-out call cannot report a second ending. */
+  useEffect(() => {
+    if (!user) return undefined;
+    let last = Date.now(),
+      pinged = Date.now();
+    // Activity renews the server's idle limit too (a call at most once a minute), so both clocks agree.
+    const bump = () => {
+      last = Date.now();
+      if (last - pinged > 60000) {
+        pinged = last;
+        getCurrentUser().catch(() => {});
+      }
+    };
+    const events = ["pointerdown", "keydown", "scroll", "touchstart"];
+    events.forEach((e) => window.addEventListener(e, bump, { passive: true }));
+    const tick = setInterval(() => {
+      if (Date.now() - last < IDLE_MS) return;
+      keepSessionToken("");
+      setEndNote(IDLE_NOTE);
+      setUser(null);
+      setData(null);
+      endSession().catch(() => {});
+    }, 15000);
+    return () => {
+      events.forEach((e) => window.removeEventListener(e, bump));
+      clearInterval(tick);
+    };
+  }, [user]);
   if (checking) return <Splash step="Opening LAS Central…" />;
-  if (!user) return <LoginPage onLogin={setUser} theme={theme} setTheme={setTheme} />;
+  if (!user) return <LoginPage onLogin={(u) => (setEndNote(""), setUser(u))} theme={theme} setTheme={setTheme} notice={endNote} />;
   // The workspace being read: the app's own shape, shimmering (AppSkeleton); a failure, the splash with Retry.
   if (!data && !error) return <AppSkeleton />;
   if (!data)

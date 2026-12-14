@@ -29,7 +29,7 @@ export function applyCors(req, res) {
   if (!isAllowedOrigin(origin)) return false;
   res.setHeader("Access-Control-Allow-Origin", origin);
   res.setHeader("Access-Control-Allow-Credentials", "true");
-  res.setHeader("Access-Control-Expose-Headers", "X-Access-Changed"); // the screens read it (src/api/client.js)
+  res.setHeader("Access-Control-Expose-Headers", "X-Access-Changed, X-Session-Token"); // the screens read them (src/api/client.js)
   res.setHeader("Vary", "Origin");
   if (req.method !== "OPTIONS") return false;
   res.writeHead(204, {

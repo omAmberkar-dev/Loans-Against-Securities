@@ -33,6 +33,10 @@ export function keepSessionToken(token) {
 export const ACCESS_CHANGED_EVENT = "las-access-changed";
 const ACCESS_CHANGED_EVENT_HEADER = "X-Access-Changed";
 
+/* The server ended a signed-in session (idle for 30 minutes, or the 8-hour limit): App.jsx returns to sign-in. */
+export const SESSION_ENDED_EVENT = "las-session-ended";
+const SESSION_TOKEN_HEADER = "X-Session-Token";
+
 export async function apiFetch(path, init = {}) {
   await apiReady;
   const token = stored();
@@ -40,6 +44,14 @@ export async function apiFetch(path, init = {}) {
   const headers = { ...bridgeHeaders(), ...(init.headers || {}), ...(token && { Authorization: `Bearer ${token}` }) };
   try {
     const r = await fetch(apiUrl(path), { credentials: apiCredentials(), ...init, headers });
+    // Every answer to a signed-in call carries the renewed token: the idle limit starts again from this call.
+    const renewed = r.headers?.get?.(SESSION_TOKEN_HEADER);
+    if (renewed) keepSessionToken(renewed);
+    // A signed-in call the server refuses: the session has ended. (A wrong password at sign-in has no token: not this.)
+    if (r.status === 401 && token && typeof window !== "undefined") {
+      keepSessionToken("");
+      window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
+    }
     // An admin changed this user's roles: the server ran this call with the new access and says so, so the open screen
     // asks who the user is now and hides what is no longer theirs (App.jsx listens).
     if (r.headers?.get?.(ACCESS_CHANGED_EVENT_HEADER) && typeof window !== "undefined") window.dispatchEvent(new Event(ACCESS_CHANGED_EVENT));

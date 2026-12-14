@@ -33,7 +33,7 @@ export function lasSancService(configPath) {
   if (!service)
     throw new DomainError('SAP service "lasSanc" is not defined in config/sap-services.json.', 503);
   if (service.unavailable)
-    throw new DomainError(`SAP is not configured. ${service.unavailable}`, 503);
+    throw new DomainError(`SAP is not ready. ${service.unavailable}`, 503);
   return service;
 }
 

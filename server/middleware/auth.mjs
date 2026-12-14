@@ -6,6 +6,8 @@ import { findSession } from "../workspace/sessions.mjs";
 import { DomainError } from "../services/index.mjs";
 
 export const SESSION_COOKIE = "las_session";
+/* The renewed token of every answer to a signed-in call: the screens keep it in place of the old one (src/api/client.js). */
+export const SESSION_TOKEN_HEADER = "X-Session-Token";
 
 /* The token: the las_session cookie, else an Authorization: Bearer header. The hosted screens
    (Azure Storage) and API (Azure Functions) are different sites, so the browser treats the cookie

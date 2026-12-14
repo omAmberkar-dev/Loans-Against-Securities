@@ -4,7 +4,7 @@
  * password is the user's own. A new password needs at least 8 characters and the current one.
  */
 import React, { useEffect, useState } from "react";
-import { changePassword, getProfile } from "../api/endpoints.js";
+import { changePassword, checkCurrentPassword, getProfile } from "../api/endpoints.js";
 import { Button } from "../components/Button.jsx";
 import { Panel } from "../components/Panel.jsx";
 import { PasswordField } from "../components/PasswordField.jsx";
@@ -27,6 +27,9 @@ function PasswordForm() {
   const [next, setNext] = useState("");
   const [again, setAgain] = useState("");
   const [busy, setBusy] = useState(false);
+  const [verified, setVerified] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState("");
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const problem =
@@ -35,7 +38,21 @@ function PasswordForm() {
       : again && next !== again
         ? "The two new passwords do not match."
         : "";
-  const ready = current && next && again && !problem;
+  const ready = verified && next && again && !problem;
+  // The new-password fields open only once SAP confirms the current password (the Check button).
+  const check = async () => {
+    setChecking(true);
+    setCheckError("");
+    try {
+      await checkCurrentPassword(current);
+      setVerified(true);
+    } catch (err) {
+      setVerified(false);
+      setCheckError(err.message || String(err));
+    } finally {
+      setChecking(false);
+    }
+  };
   const submit = async (e) => {
     e.preventDefault();
     if (!ready) return;
@@ -46,6 +63,7 @@ function PasswordForm() {
       await changePassword(current, next);
       setOk("Your password is changed. Use it the next time you sign in.");
       setCurrent("");
+      setVerified(false);
       setNext("");
       setAgain("");
     } catch (err) {
@@ -54,13 +72,51 @@ function PasswordForm() {
       setBusy(false);
     }
   };
+  // Live rules: each ticks as the user types. The user id rule is the server's (not known here).
+  const rules = [
+    { text: `At least ${MIN_PASSWORD} characters`, met: next.length >= MIN_PASSWORD },
+    { text: "Different from your current password", met: !!next && next !== current },
+    { text: "The two new passwords match", met: !!again && next === again },
+  ];
   return (
+    <>
+      {next && (
+        <ul className="pw-rules pw-rules-above" aria-label="Password rules">
+          <li className="pw-rules-title">Password rules</li>
+          {rules.map((r) => (
+            <li key={r.text} className={r.met ? "met" : ""}>
+              {r.text}
+            </li>
+          ))}
+          <li className="muted">Also different from your user id.</li>
+        </ul>
+      )}
     <Panel title="Change password" subtitle="Your own password">
       <form className="profile-password" onSubmit={submit} noValidate>
-        <label className="field">
-          <span>Current password</span>
-          <PasswordField value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" />
-        </label>
+        <div className="pw-current">
+          <label className="field">
+            <span>Current password</span>
+            <PasswordField
+              value={current}
+              onChange={(e) => {
+                setCurrent(e.target.value);
+                setVerified(false);
+                setCheckError("");
+              }}
+              autoComplete="current-password"
+            />
+          </label>
+          <Button small secondary loading={checking} disabled={!current.trim() || verified} onClick={check}>
+            {verified ? "Confirmed" : "Check"}
+          </Button>
+          {checkError && (
+            <span className="pw-check-msg" role="alert">
+              {checkError}
+            </span>
+          )}
+        </div>
+        {/* The new passwords open only once SAP confirms the current password. */}
+        <fieldset className="pw-locked" disabled={!verified}>
         <label className="field">
           <span>New password</span>
           <PasswordField value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" />
@@ -69,17 +125,20 @@ function PasswordForm() {
           <span>Repeat the new password</span>
           <PasswordField value={again} onChange={(e) => setAgain(e.target.value)} autoComplete="new-password" />
         </label>
-        <p className="muted">At least {MIN_PASSWORD} characters, and different from your current password and your user id.</p>
-        {problem && <p className="error" role="alert">{problem}</p>}
-        {error && <p className="error" role="alert">{error}</p>}
-        {ok && <p className="ok" role="status">{ok}</p>}
-        <div>
-          <Button type="submit" loading={busy} disabled={!ready}>
-            Change password
-          </Button>
+        </fieldset>
+        <div className="pw-actions">
+          {problem && <p className="error" role="alert">{problem}</p>}
+          {error && <p className="error" role="alert">{error}</p>}
+          {ok && <p className="ok" role="status">{ok}</p>}
+          <div>
+            <Button type="submit" loading={busy} disabled={!ready}>
+              Change password
+            </Button>
+          </div>
         </div>
       </form>
     </Panel>
+    </>
   );
 }
 

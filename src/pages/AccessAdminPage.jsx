@@ -737,18 +737,7 @@ function RoleDialog({
   const [error, setError] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
   const grants = useMemo(() => new Set(form.grants), [form.grants]);
-  // Columns: the activities the role already holds, plus any the user turns on in this dialog. A new role
-  // (or a superuser) starts with every column, so nothing is hidden before it has a grant.
-  const [shownCols, setShownCols] = useState(() => {
-    const held = role?.grants || [];
-    const everyColumn = Object.keys(catalog.activities).filter((id) => !HIDDEN_ACTIVITIES.has(id));
-    if (isNew || held.includes("*:*")) return new Set(everyColumn);
-    return new Set(held.map((g) => g.split(":")[1]));
-  });
-  const showActivities = (ids) =>
-    setShownCols((s) => (ids.every((id) => s.has(id)) ? s : new Set([...s, ...ids])));
   const toggleGrant = (g) => {
-    if (!grants.has(g)) showActivities([g.split(":")[1]]);
     setForm((f) => ({
       ...f,
       grants: grants.has(g)
@@ -766,7 +755,8 @@ function RoleDialog({
   const areas = Object.entries(catalog.areas);
   const allActivities = Object.entries(catalog.activities);
   const sendableIds = allActivities.map(([id]) => id).filter((id) => !HIDDEN_ACTIVITIES.has(id));
-  const activities = allActivities.filter(([id]) => shownCols.has(id) && !HIDDEN_ACTIVITIES.has(id));
+  // Every role shows the same columns (Display, Create, Change, Delete), so an admin ticks what each role needs.
+  const activities = allActivities.filter(([id]) => !HIDDEN_ACTIVITIES.has(id));
   // A cell is a box when LAS uses it, or the role already holds it (so it never disappears when unticked).
   const initial = useMemo(() => new Set(role?.grants || []), [role]);
   // Display applies to every business area (human, 2026-12-11).
@@ -790,7 +780,6 @@ function RoleDialog({
     return out.filter(([, list]) => list.length);
   }, [catalog, initial]);
   const setMany = (cells, on) => {
-    if (on) showActivities(cells.map((g) => g.split(":")[1]));
     setForm((f) => {
       const keep = f.grants.filter((g) => !cells.includes(g));
       return { ...f, grants: on ? [...keep, ...cells] : keep };
