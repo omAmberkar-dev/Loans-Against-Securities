@@ -37,23 +37,31 @@ export function SapConnectionPanel({ className = "bento-wide" }) {
       )}
       {cfg && (
         <div className="sap-conn">
-          <div className="sap-conn-row">
-            <span>
-              Mode <Badge>{MODE_NAMES[cfg.mode] || cfg.mode}</Badge> {cfg.label && <small className="muted">{cfg.label}</small>}
-            </span>
-            <span>
-              <KeyRound size={15} aria-hidden="true" /> SAP login: the technical user in the LAS server's settings
-            </span>
+          <div className="sap-conn-tiles">
+            <div className="sap-conn-tile">
+              <span className="sap-conn-label">Mode</span>
+              <strong>
+                <Badge>{MODE_NAMES[cfg.mode] || cfg.mode}</Badge>
+              </strong>
+              {cfg.label && <small className="muted">{cfg.label}</small>}
+            </div>
+            <div className="sap-conn-tile">
+              <span className="sap-conn-label">
+                <KeyRound size={14} aria-hidden="true" /> SAP login
+              </span>
+              <strong>Technical user</strong>
+              <small className="muted">Held in the LAS server's settings</small>
+            </div>
           </div>
-          <div className="sap-conn-row">
-            <Button secondary small onClick={runCheck}>
-              <PlugZap size={14} /> Check connection
-            </Button>
+          <div className="sap-conn-actions">
             {check && (
               <small className={check.ok ? "sap-conn-ok" : "error"} role="status">
                 {check.text}
               </small>
             )}
+            <Button secondary small onClick={runCheck}>
+              <PlugZap size={14} /> Check connection
+            </Button>
           </div>
         </div>
       )}

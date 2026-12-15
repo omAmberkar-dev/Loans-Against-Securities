@@ -2087,18 +2087,43 @@ tfoot tr.total-row td {
 /* Settings → SAP connection (src/sap/SapConnectionPanel.jsx). */
 .sap-conn {
   display: grid;
-  gap: 10px;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-6) var(--space-4);
 }
-.sap-conn-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 10px 14px;
+.sap-conn-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: var(--space-3);
 }
-.sap-conn-row > span {
+.sap-conn-tile {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+.sap-conn-label {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+.sap-conn-tile > strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.sap-conn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px 14px;
 }
 .sap-conn-area {
   font-size: var(--text-sm);
