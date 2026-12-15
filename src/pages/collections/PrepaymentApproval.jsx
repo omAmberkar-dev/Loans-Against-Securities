@@ -165,9 +165,6 @@ export function PrepaymentApproval() {
           </div>
         }
       >
-        {book.loading && (
-          <Skeleton variant="table" rows={4} label="Loading the prepayment requests from SAP" />
-        )}
         {book.error && (
           <p className="rc-err rc-criteria-note" role="alert">
             {book.error}{" "}
@@ -251,6 +248,7 @@ export function PrepaymentApproval() {
           name="Prepayment requests"
           filterColumns={["customerName", "methodText"]}
           onRow={(r) => setOpen(r.id)}
+          loading={book.loading ? <Skeleton variant="table" rows={4} label="Loading the prepayment requests from SAP" /> : null}
         />
         {ready && rows.length === 0 && (
           <p className="panel-note rc-empty-note">{book.requests.length ? "No records match the current filters." : "No prepayment requests returned for this company code."}</p>

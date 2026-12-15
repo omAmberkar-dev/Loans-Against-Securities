@@ -111,6 +111,9 @@ export function Table({
      own subtotals take its place while they are set. Search, filters, sorting and the export
      (flat lines) work on the rows as before. */
   tree = null,
+  /* A loader (a node) shown in the table's own body, under its header, while the rows are read: the screen's
+     loader is not drawn above the table. Nothing else is drawn there while it is set. */
+  loading = null,
 }) {
   /* A filter the Overview carried here for this table (utils/navFilter.js), applied as the table opens. */
   const preset = useRef(peekNavFilter(name)).current;
@@ -606,7 +609,9 @@ export function Table({
             </tfoot>
           )}
         </table>
-        {!list.length && (
+        {loading ? (
+          <div className="table-loading">{loading}</div>
+        ) : !list.length && (
           <EmptyState
             compact={plain || compact}
             illustration={illustrationFor(name)}

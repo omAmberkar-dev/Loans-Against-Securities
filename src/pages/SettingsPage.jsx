@@ -15,6 +15,7 @@ import { Badge } from "../components/Badge.jsx";
 import { Button } from "../components/Button.jsx";
 import { Panel } from "../components/Panel.jsx";
 import { UrlSettingsPage } from "./UrlSettingsPage.jsx";
+import { SERVICES } from "./IntegrationsPage.jsx";
 import { Table } from "../components/Table.jsx";
 import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import { nf } from "../forms/fields.js";

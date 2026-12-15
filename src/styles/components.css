@@ -2231,8 +2231,22 @@ tfoot tr.total-row td {
 .rc-criteria.closure-criteria {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 14px 16px;
+  align-items: center;
+  gap: 8px 12px;
+}
+/* The card header with only the date and Refresh: a short bar, the title and the controls on one centre line. */
+.panel-head:has(> span.closure-criteria) {
+  align-items: center;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.panel-head:has(> span.closure-criteria) > div h3 {
+  line-height: 1.2;
+}
+/* The date and Refresh carry no padding of their own: the header's bar alone holds them. */
+.panel-head:has(> span.closure-criteria) > span.closure-criteria {
+  padding: 0;
+  margin: 0;
 }
 .closure-criteria .field {
   flex: none;

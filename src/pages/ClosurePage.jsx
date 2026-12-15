@@ -33,7 +33,14 @@ const localToday = () => {
 const closable = (p, closures) => !!p && p.stage === 80 && !isOpenClosure(closureOf(p, closures));
 
 export function ClosurePage() {
-  const { checker, data, maker, setModal } = useWorkspace();
+  const { checker, data, maker, setModal, tab, tabs } = useWorkspace();
+  // The sub-sections, as tabs: only those this user may see. The first one is open unless a tab is chosen.
+  const sections = [
+    maker && ["ready", "Ready for closure"],
+    checker && ["requested", "Closure Requested"],
+    (maker || checker) && ["portal", "Customer Portal"],
+  ].filter(Boolean);
+  const active = sections.find(([key]) => key === tab)?.[0] || sections[0]?.[0];
   const [keyDate, setKeyDate] = useState(localToday);
   const [reads, setReads] = useState(0);
   const [state, setState] = useState({ rows: null, loading: !!keyDate, error: "" });
@@ -216,7 +223,8 @@ export function ClosurePage() {
 
   return (
     <div className="rc-workflow">
-      {checker && (
+      {sections.length > 1 && tabs(sections)}
+      {active === "requested" && checker && (
         <Panel
           className="rc-card"
           title="Requested for Closure"
@@ -236,7 +244,7 @@ export function ClosurePage() {
           />
         </Panel>
       )}
-      {(maker || checker) && asked.rows && (
+      {active === "portal" && (maker || checker) && asked.rows && (
         <Panel
           className="rc-card"
           title="Customer Closure Requests"
@@ -261,38 +269,30 @@ export function ClosurePage() {
           />
         </Panel>
       )}
-      {asked.error && !asked.rows && (maker || checker) && (
+      {active === "portal" && asked.error && !asked.rows && (maker || checker) && (
         <p className="rc-err rc-criteria-note" role="alert">
           The customers' closure requests could not be read: {asked.error}
         </p>
       )}
-      {maker && (
+      {active === "ready" && maker && (
       <>
       <Panel
         className="rc-card"
-        title="Selection Criteria"
+        title="Ready for Closure"
         action={
-          <Button type="button" secondary small onClick={() => setReads((n) => n + 1)} disabled={!keyDate || state.loading}>
-            Refresh
-          </Button>
+          <span className="rc-criteria closure-criteria">
+            <input type="date" aria-label="Key Date" title="Key date" value={keyDate} onChange={(e) => setKeyDate(e.target.value)} aria-invalid={!keyDate} />
+            <Button type="button" secondary small onClick={() => setReads((n) => n + 1)} disabled={!keyDate || state.loading}>
+              Refresh
+            </Button>
+          </span>
+        }
+        subtitle={
+          state.rows
+            ? `${rows.length} ${rows.length === 1 ? "facility" : "facilities"} undrawn, fully closed or past maturity, with nothing outstanding${withExcess ? `, ${withExcess} with an excess to refund first` : ""}`
+            : "Facilities undrawn, fully closed or past maturity, with nothing outstanding"
         }
       >
-        <div className="rc-criteria closure-criteria">
-          <label className="field">
-            <span>
-              Key Date<em> *</em>
-            </span>
-            <input type="date" aria-label="Key Date" value={keyDate} onChange={(e) => setKeyDate(e.target.value)} aria-invalid={!keyDate} />
-          </label>
-          <div className="rc-criteria-actions">
-            <Button type="button" secondary small onClick={() => setKeyDate(localToday())} disabled={keyDate === localToday()}>
-              Today
-            </Button>
-          </div>
-        </div>
-        {state.loading && (
-          <Skeleton variant="table" rows={4} label="Reading each facility's dues from SAP" />
-        )}
         {state.error && (
           <p className="rc-err rc-criteria-note" role="alert">
             The list could not be read from SAP: {state.error}{" "}
@@ -301,24 +301,12 @@ export function ClosurePage() {
             </button>
           </p>
         )}
-      </Panel>
-
-      <Panel
-        className="rc-card"
-        title="Ready for Closure"
-        subtitle={
-          state.rows
-            ? `${rows.length} ${rows.length === 1 ? "facility" : "facilities"} undrawn, fully closed or past maturity, with nothing outstanding${withExcess ? `, ${withExcess} with an excess to refund first` : ""}`
-            : "Facilities undrawn, fully closed or past maturity, with nothing outstanding"
-        }
-      >
-        {/* Reading SAP the first time: the table's shape (human, 2026-11-19: skeletons across the app). */}
-        {state.loading && !state.rows ? (
-          <Skeleton variant="table" rows={6} cols={8} label="Reading the facilities ready for closure from SAP" />
-        ) : (
+        {/* Reading SAP the first time: the loader sits in the table's own body (human, 2026-11-19: skeletons across the app). */}
+        {(
           <Table
             name="Loan closure"
             layoutId="closure-ready"
+            loading={state.loading && !state.rows ? <Skeleton variant="table" rows={6} cols={8} label="Reading the facilities ready for closure from SAP" /> : null}
             cols={cols}
             rows={rows}
             rowKey={(r) => r.id}

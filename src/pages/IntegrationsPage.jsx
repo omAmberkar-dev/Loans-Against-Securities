@@ -7,7 +7,7 @@ import { Badge } from "../components/Badge.jsx";
 import { Panel } from "../components/Panel.jsx";
 
 /* The external services: what each covers and how far it is connected. */
-const SERVICES = [
+export const SERVICES = [
   ["SAP S/4HANA", "Business partners, loan contracts & accounting", "Live"],
   ["NSDL / CDSL", "Pledge confirmation, invocation & release", "Not connected"],
   ["FS DataBridge", "NSE prices and AMFI NAV valuations", "Manual sample prices"],

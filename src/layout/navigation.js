@@ -26,6 +26,7 @@ import {
   Plug,
   Scale,
   Server,
+  Settings,
   WalletCards, Undo2, FileCheck2, Gavel } from "lucide-react";
 export const NAV = [
   ["overview", "Overview", LayoutDashboard],
@@ -68,6 +69,8 @@ export const NAV = [
   ["lendingpolicy", "Lending policy", Scale],
   ["integrations", "Integrations", Plug, "settingsSave"],
   ["sapconfig", "SAP configuration", Server, "settingsSave"],
+  // The tabbed Settings page (Lending policy, Integrations, SAP configuration, URLs), listed in Admin & reporting.
+  ["settings", "Settings", Settings],
 ];
 /* The sidebar's sections: each is a dropdown header, and its pages sit under it, aligned with it.
    A page missing from NAV is not shown; a section with no visible page is not shown either. */
@@ -76,7 +79,7 @@ export const SECTIONS = [
   { label: "Customers & applications", pages: ["customers", "collateralmaster", "proposals", "pledging"] },
   {
     label: "Loans & servicing",
-    pages: ["loans", "collections", "allocations", "invoicing", "prepayment", "prepaymentapproval", "paymentmonitor", "refund", "sale"],
+    pages: ["loans", "collections", "allocations", "invoicing", "prepayment", "prepaymentapproval", "paymentmonitor", "refund", "sale", "closure"],
   },
   { label: "Admin & reporting", pages: ["masterdata", "limits", "accounting", "reports", "settings", "access"] },
 ];
